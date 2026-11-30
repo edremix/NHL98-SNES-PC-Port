@@ -1,0 +1,2 @@
+c25b203db2232dded6e489b61fc0390aa7852392bdafe07896c18ee2a6b38dbf  NHL98-Android-1.1.0-Without-ROM-arm64.apk
+12c917ea181babd5b52c51d5ea4243c04a0c52c6d54effe5688fb5888a0e566d  NHL98-Release-1.1.0-Setup-Without-ROM.exe

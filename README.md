@@ -1,2 +1,59 @@
-# NHL98-SNES-PC-Port
-NHL 98 SNES PC-Port by edremix. Unofficial Windows x64 and Android ARM64 runtime packages with HD output and save backup tools. ROM-free downloads only; requires your own NHL 98 (USA) SNES ROM.
+# NHL 98 SNES PC-Port by edremix
+
+Unofficial Windows and Android runtime packages for NHL 98 (USA), release 1.1.0.
+**No game ROM is distributed. You must provide your own original NHL 98 (USA) SNES ROM.**
+
+## Downloads
+
+Open this repository's **Releases** page and download:
+
+| Platform | Release asset | Requirements |
+| --- | --- | --- |
+| Windows | `NHL98-Release-1.1.0-Setup-Without-ROM.exe` | Windows x64 |
+| Android | `NHL98-Android-1.1.0-Without-ROM-arm64.apk` | Android 8.0+, ARM64 |
+
+The Windows installer asks for the ROM location and integrates a verified local copy. On Android, tap **Select NHL 98 ROM** after installing. Different revisions, regions and patched ROMs are rejected.
+
+Expected ROM SHA-256: `8113c2cedafc8fd5a56c8638ae340fb275f263ff5c5e18d04dc6c3ebc5cfffee`.
+
+## Features
+
+- Original unfiltered graphics and original-style app icons.
+- Windows display presets up to 5120 x 1440. Android Original 4:3 or Fill screen. Filled wide modes stretch the image; they do not expand the playing field.
+- Android touch controls and SDL gamepad support.
+- Android saved-game ZIP export/import with integrity checks and automatic prior-save backup.
+- Selectable Windows installation folder and optional saved-game import with conflict backups.
+
+## Installation and saves
+
+- [Windows installation and setup](Documentation/Windows-Installation-and-Setup.md)
+- [Android installation and setup](Documentation/Android-Installation-and-Setup.md)
+- [Validation and known limits](Documentation/Validation.md)
+
+Close the game before backing up saves. Update Android in place; uninstalling deletes private app data. Export saves outside app storage first. Keep an independent backup before restoring or moving files.
+
+## Version and status
+
+Windows installer 1.1.0 retains native executable 1.0.2. Android app 1.1.0 (version code 6) retains the accepted Update 4 native game/audio libraries. This is a mostly interpreted SNESRecomp hybrid, not a complete native recompilation. Full-match qualification and the new Android file-picker check on a physical device remain outstanding.
+
+## Notices
+
+This is an unofficial fan project, not affiliated with or endorsed by EA, the NHL or Nintendo. Original game rights remain with their respective owners. No ROM download links are provided. Please do not upload ROMs, save files containing personal information, or private signing material in issues.
+
+SNESRecomp is distributed under PolyForm Noncommercial 1.0.0; retained third-party components have their own terms. See [licenses](licenses/) and the notices bundled with each package. No blanket MIT license is asserted for this project or the original game. This repository publishes ROM-free runtime downloads and documentation; existing local source archives are not uploaded as release assets.
+
+## Screenshots
+
+Captured from the Windows game renderer at the stated output resolutions. Original artwork is unchanged. Fill modes stretch the original view; they do not reveal additional playing field.
+
+### 16:9 - 2560 x 1440, Fill
+
+![16:9 gameplay](screenshots/NHL98-Gameplay-16-9-Fill-2560x1440.png)
+
+### 32:9 - 5120 x 1440, Fill
+
+![32:9 gameplay - stretched](screenshots/NHL98-Gameplay-32-9-Fill-5120x1440.png)
+
+### 32:9 output with original 4:3 proportions
+
+![32:9 output with side bars](screenshots/NHL98-Gameplay-32-9-Original-4-3-5120x1440.png)

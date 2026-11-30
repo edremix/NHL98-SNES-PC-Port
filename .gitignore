@@ -1,0 +1,12 @@
+*.sfc
+*.smc
+*.fig
+*.swc
+*.jks
+*.keystore
+local.properties
+saves/
+backups/
+Migration-Backups/
+With-ROM/
+*With-ROM*
