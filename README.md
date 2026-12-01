@@ -3,6 +3,8 @@
 Unofficial Windows and Android runtime packages for NHL 98 (USA), release 1.1.0.
 **No game ROM is distributed. You must provide your own original NHL 98 (USA) SNES ROM.**
 
+<a href="https://www.buymeacoffee.com/edremix" target="_blank"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" style="height: 60px !important;width: 217px !important;" ></a>
+
 ## Downloads
 
 Open this repository's **Releases** page and download:
