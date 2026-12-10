@@ -5,6 +5,8 @@ Unofficial Windows and Android runtime packages for NHL 98 (USA), release 1.1.0.
 
 <a href="https://www.buymeacoffee.com/edremix" target="_blank"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" style="height: 60px !important;width: 217px !important;" ></a>
 
+[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/J3J51IXR7B)
+
 ## Downloads
 
 Open this repository's **Releases** page and download:
