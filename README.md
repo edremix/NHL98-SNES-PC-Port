@@ -1,11 +1,22 @@
 # NHL 98 SNES PC-Port by edremix
 
+<a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+
 Unofficial Windows and Android runtime packages for NHL 98 (USA), release 1.1.0.
 **No game ROM is distributed. You must provide your own original NHL 98 (USA) SNES ROM.**
 
 <a href="https://www.buymeacoffee.com/edremix" target="_blank"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" style="height: 60px !important;width: 217px !important;" ></a>
 
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/J3J51IXR7B)
+
+
+## RecompLauncher (portable release 1.2.0)
+
+Use the **Windows-x64.zip** portable build, not the legacy setup EXE. Extract it and add the folder in RecompLauncher's Developer tools, or install the published portable release from the catalog once listed. Pick your own NHL 98 (USA) `.sfc`/`.smc` ROM in Easy Setup, choose settings on the game page, and press Play. Extract zipped ROMs first. No ROM is included.
+
+The root `recomplauncher.json` ships next to `NHL98Recomp.exe` in every portable ZIP produced by `scripts/package_recomplauncher.py`. Launcher-managed settings, saves, key bindings, mods and logs go only under `recompdata` (`RECOMPLAUNCHER_DATA`). Standalone behavior stays unchanged. No old saves or settings are automatically copied. The Android 1.2.0 APK keeps the same package and signing key and adds the upstream save door for its private save folders; PC/phone save sharing is not declared.
+
+See [integration/build instructions](integration/README.md), [launcher setup](Documentation/RecompLauncher.md) and [validation/remaining standards](Documentation/RecompLauncher-Report.md).
 
 ## Downloads
 
