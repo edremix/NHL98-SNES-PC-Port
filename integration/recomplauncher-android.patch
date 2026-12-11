@@ -1,0 +1,39 @@
+--- a/android/app/build.gradle
++++ b/android/app/build.gradle
+@@ -12,8 +12,8 @@
+   buildConfigField "boolean", "BUNDLED_ROM", bundleRom.toString()
+   minSdk 26
+   targetSdk 34
+-  versionCode 6
+-  versionName '1.1.0'
++  versionCode 7
++  versionName '1.2.0'
+   externalNativeBuild { cmake {
+    arguments '-DANDROID_STL=c++_static', '-DSDL3_SOURCE_DIR='+sdl3,
+     '-DSNESRECOMP_FRAME_IMPL=LLE','-DSNESRECOMP_APU_TIME_IMPL=LLE',
+--- a/android/app/src/main/AndroidManifest.xml
++++ b/android/app/src/main/AndroidManifest.xml
+@@ -1,8 +1,12 @@
+ <manifest xmlns:android="http://schemas.android.com/apk/res/android">
++ <queries><package android:name="com.recomplauncher.app"/></queries>
+  <uses-feature android:glEsVersion="0x00020000" android:required="true"/>
+  <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
+  <uses-feature android:name="android.hardware.gamepad" android:required="false"/>
+  <application android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:label="NHL 98 by edremix" android:theme="@android:style/Theme.Material.NoActionBar" android:allowBackup="false" android:hasCode="true">
++  <provider android:name="com.recomplauncher.savedoor.RecompSaveDoor" android:authorities="${applicationId}.recompsaves" android:exported="true">
++   <meta-data android:name="recomplauncher.saves" android:value="{external}/saves;{files}/saves"/>
++  </provider>
+   <activity android:name=".LauncherActivity" android:exported="true" android:configChanges="orientation|screenSize">
+    <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+   </activity>
+--- a/android/app/src/main/java/io/edremix/nhl98/LauncherActivity.java
++++ b/android/app/src/main/java/io/edremix/nhl98/LauncherActivity.java
+@@ -22,7 +22,7 @@
+         int pad=(int)(24*getResources().getDisplayMetrics().density);box.setPadding(pad,pad,pad,pad);
+         ScrollView scroll=new ScrollView(this);scroll.addView(box);setContentView(scroll);
+         TextView title=new TextView(this);title.setText("NHL 98 SNES PC-Port by edremix");title.setTextSize(26);box.addView(title);
+-        TextView subtitle=new TextView(this);subtitle.setText(BuildConfig.BUNDLED_ROM ? "Android ARM64 - 1.1.0\nOriginal graphics / 4:3\n\nThe original NHL 98 (USA) ROM is included. The app verifies and prepares it automatically." : "Android ARM64 - 1.1.0\nOriginal graphics / 4:3\n\nSelect your original NHL 98 (USA) ROM to import a verified copy.");box.addView(subtitle);
++        TextView subtitle=new TextView(this);subtitle.setText(BuildConfig.BUNDLED_ROM ? "Android ARM64 - 1.2.0\nOriginal graphics / 4:3\n\nThe original NHL 98 (USA) ROM is included. The app verifies and prepares it automatically." : "Android ARM64 - 1.2.0\nOriginal graphics / 4:3\n\nSelect your original NHL 98 (USA) ROM to import a verified copy.");box.addView(subtitle);
+         status=new TextView(this);status.setPadding(0,pad,0,pad);box.addView(status);
+         choose=new Button(this);choose.setText("Select NHL 98 ROM");choose.setOnClickListener(v->{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("*/*");startActivityForResult(i,PICK_ROM);});box.addView(choose);
+         TextView displayLabel=new TextView(this);displayLabel.setText("Display format");box.addView(displayLabel);
