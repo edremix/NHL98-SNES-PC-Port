@@ -1,0 +1,269 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "NHL 98 SNES PC-Port by edremix",
+  "repo": "edremix/NHL98-SNES-PC-Port",
+  "inputs": [
+    {
+      "id": "game",
+      "role": "game",
+      "label": "Your NHL 98 (USA) SNES ROM (.sfc or .smc)",
+      "help": "Use your own USA dump. Extract ZIP archives first; a 512-byte copier header is supported by the runtime.",
+      "formats": [
+        {
+          "type": "file",
+          "extensions": [
+            "sfc",
+            "smc"
+          ]
+        }
+      ],
+      "dumps": [
+        {
+          "name": "NHL 98 (USA), unheadered",
+          "size": 2097152,
+          "crc32": "03cad2d2"
+        }
+      ]
+    }
+  ],
+  "start": {
+    "program": [
+      "NHL98Recomp.exe"
+    ],
+    "args": [
+      "--no-launcher",
+      "--rom",
+      "{input:game}",
+      "--config",
+      "{data}/config.ini"
+    ]
+  },
+  "config": [
+    {
+      "id": "main",
+      "format": "ini",
+      "file": [
+        {
+          "path": "{data}/config.ini"
+        }
+      ],
+      "new": {
+        "Graphics/OutputMethod": "SDL-Software",
+        "Graphics/PixelFilter": "None",
+        "Graphics/LinearFiltering": "0",
+        "Graphics/NewRenderer": "0",
+        "Graphics/WindowSize": "1024x768",
+        "Graphics/WindowScale": "3",
+        "Graphics/Fullscreen": "0",
+        "Graphics/Widescreen": "0",
+        "Graphics/IgnoreAspectRatio": "0",
+        "Graphics/DisplayAspect": "4:3",
+        "Sound/EnableAudio": "1",
+        "Sound/Volume": "75",
+        "Sound/AudioFreq": "32040",
+        "Sound/AudioChannels": "2",
+        "Sound/AudioSamples": "512",
+        "General/DisableFrameDelay": "0",
+        "General/RunAhead": "0",
+        "General/Autosave": "0",
+        "GamepadMap/EnableGamepad1": "true",
+        "GamepadMap/EnableGamepad2": "true"
+      }
+    }
+  ],
+  "saves": [
+    "{data}/saves",
+    "{data}/config.ini",
+    "{data}/keybinds.ini"
+  ],
+  "folders": {
+    "saves": [
+      {
+        "path": "{data}/saves"
+      }
+    ],
+    "logs": [
+      {
+        "path": "{data}"
+      }
+    ],
+    "mods": [
+      {
+        "path": "{data}/mods/preloaded/packages"
+      }
+    ]
+  },
+  "settings": [
+    {
+      "id": "window",
+      "label": "Window",
+      "choices": [
+        {
+          "label": "Windowed",
+          "set": {
+            "Graphics/Fullscreen": "0"
+          }
+        },
+        {
+          "label": "Fullscreen",
+          "set": {
+            "Graphics/Fullscreen": "1"
+          }
+        }
+      ],
+      "defaults": {
+        "Graphics/Fullscreen": "0"
+      }
+    },
+    {
+      "id": "window_size",
+      "label": "Window size",
+      "help": "Output resolution; the original SNES artwork remains unchanged.",
+      "choices": [
+        {
+          "label": "1024x768",
+          "set": {
+            "Graphics/WindowSize": "1024x768"
+          }
+        },
+        {
+          "label": "1280x720",
+          "set": {
+            "Graphics/WindowSize": "1280x720"
+          }
+        },
+        {
+          "label": "1920x1080",
+          "set": {
+            "Graphics/WindowSize": "1920x1080"
+          }
+        },
+        {
+          "label": "1920x1440",
+          "set": {
+            "Graphics/WindowSize": "1920x1440"
+          }
+        },
+        {
+          "label": "2560x1440",
+          "set": {
+            "Graphics/WindowSize": "2560x1440"
+          }
+        },
+        {
+          "label": "3440x1440",
+          "set": {
+            "Graphics/WindowSize": "3440x1440"
+          }
+        },
+        {
+          "label": "3840x1080",
+          "set": {
+            "Graphics/WindowSize": "3840x1080"
+          }
+        },
+        {
+          "label": "5120x1440",
+          "set": {
+            "Graphics/WindowSize": "5120x1440"
+          }
+        }
+      ],
+      "defaults": {
+        "Graphics/WindowSize": "1024x768"
+      },
+      "when": {
+        "Graphics/Fullscreen": "0"
+      }
+    },
+    {
+      "id": "aspect",
+      "label": "Picture shape",
+      "help": "Original keeps 4:3 proportions. Fill stretches the image; no extra playing field is shown.",
+      "choices": [
+        {
+          "label": "Original 4:3",
+          "set": {
+            "Graphics/IgnoreAspectRatio": "0",
+            "Graphics/DisplayAspect": "4:3",
+            "Graphics/Widescreen": "0"
+          }
+        },
+        {
+          "label": "Fill (stretched)",
+          "set": {
+            "Graphics/IgnoreAspectRatio": "1",
+            "Graphics/DisplayAspect": "4:3",
+            "Graphics/Widescreen": "0"
+          }
+        }
+      ],
+      "defaults": {
+        "Graphics/IgnoreAspectRatio": "0",
+        "Graphics/DisplayAspect": "4:3",
+        "Graphics/Widescreen": "0"
+      }
+    },
+    {
+      "id": "volume",
+      "label": "Volume",
+      "slider": {
+        "key": "Sound/Volume",
+        "min": 0,
+        "max": 100,
+        "step": 5,
+        "format": "%.0f"
+      },
+      "defaults": {
+        "Sound/Volume": "75"
+      }
+    },
+    {
+      "id": "audio",
+      "label": "Audio",
+      "choices": [
+        {
+          "label": "On",
+          "set": {
+            "Sound/EnableAudio": "1"
+          }
+        },
+        {
+          "label": "Off",
+          "set": {
+            "Sound/EnableAudio": "0"
+          }
+        }
+      ],
+      "defaults": {
+        "Sound/EnableAudio": "1"
+      }
+    }
+  ],
+  "actions": [
+    {
+      "id": "saves",
+      "label": "Open Saves Folder",
+      "open": "saves"
+    },
+    {
+      "id": "logs",
+      "label": "Open Logs Folder",
+      "open": "logs"
+    },
+    {
+      "id": "mods",
+      "label": "Open Mods Folder",
+      "open": "mods"
+    }
+  ],
+  "exit_codes": {
+    "1": "The game could not start. Check the game log and your NHL 98 (USA) ROM.",
+    "2": "Invalid launch options or unavailable launcher data folder. Check the game log."
+  },
+  "looks": {
+    "allowed": false,
+    "reason": "The default SDL software presenter does not support ReShade injection."
+  }
+}
