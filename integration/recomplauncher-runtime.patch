@@ -1,0 +1,851 @@
+--- a/VERSION
++++ b/VERSION
+@@ -1 +1 @@
+-1.0.2
++1.2.0
+--- a/snesrecomp/runner/src/host_paths.c
++++ b/snesrecomp/runner/src/host_paths.c
+@@ -1,5 +1,5 @@
+ /*
+- * host_paths.c — executable-relative and current-directory path policy.
++ * host_paths.c â€” executable-relative and current-directory path policy.
+  *
+  * Kept separate from launcher.c because config, saves, mods, and command-line
+  * paths all need this policy even when a game supplies its own ROM launcher.
+@@ -155,7 +155,34 @@
+     return 1;
+ }
+ 
++int snesrecomp_data_dir_path(const char *leaf, char *out, size_t max_len) {
++    const char *data = getenv("RECOMPLAUNCHER_DATA");
++    if (!data || !*data || !leaf || !out || !max_len) return 0;
++    int n = snprintf(out, max_len, "%s/%s", data, leaf);
++    return n >= 0 && n < (int)max_len;
++}
++
++int snesrecomp_anchor_to_data_dir(void) {
++    const char *data = getenv("RECOMPLAUNCHER_DATA");
++    if (!data || !*data) return 0;
++    /* RecompLauncher creates an absolute data directory before starting us. */
++#ifdef _WIN32
++    int absolute = (strlen(data) > 2 && data[1] == ':' &&
++                    (data[2] == '/' || data[2] == '\\')) ||
++                   (data[0] == '\\' && data[1] == '\\');
++#else
++    int absolute = data[0] == '/';
++#endif
++    if (!absolute || strlen(data) > 400 || snesrecomp_chdir(data) != 0) {
++        fprintf(stderr, "Invalid or unavailable RECOMPLAUNCHER_DATA directory.\n");
++        return -1;
++    }
++    return 1;
++}
++
+ int snesrecomp_anchor_to_exe_dir(void) {
++    int data = snesrecomp_anchor_to_data_dir();
++    if (data) return data > 0;
+     char dir[1024];
+     get_exe_dir(dir, sizeof(dir));
+     if (dir[0] == '.' &&
+--- a/snesrecomp/runner/src/host_paths.h
++++ b/snesrecomp/runner/src/host_paths.h
+@@ -46,6 +46,11 @@
+  */
+ int snesrecomp_anchor_to_exe_dir(void);
+ 
++/* Optional launcher data directory. 0: unset, 1: selected, -1: invalid.
++ * An invalid requested directory must never fall back to another location. */
++int snesrecomp_anchor_to_data_dir(void);
++int snesrecomp_data_dir_path(const char *leaf, char *out, size_t max_len);
++
+ #ifdef __cplusplus
+ }
+ #endif
+--- a/snesrecomp/runner/src/keybinds.c
++++ b/snesrecomp/runner/src/keybinds.c
+@@ -1,10 +1,11 @@
+ /*
+- * keybinds.c — SNES controller keybinds, INI-driven.
++ * keybinds.c â€” SNES controller keybinds, INI-driven.
+  *
+  * INI lives next to the exe as keybinds.ini. Auto-generated with sane
+  * defaults when missing. Edit and restart to apply.
+  */
+ #include "keybinds.h"
++#include "host_paths.h"
+ 
+ #include <stdio.h>
+ #include <string.h>
+@@ -12,7 +13,7 @@
+ #include <ctype.h>
+ #include <stddef.h>
+ 
+-/* ── Defaults ─────────────────────────────────────────────────────────────── */
++/* â”€â”€ Defaults â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+ /*
+  * Defaults match the SMW/Zelda3-HLE legacy layout:
+  *   D-pad: Arrow keys
+@@ -100,7 +101,7 @@
+     { NULL, 0 }
+ };
+ 
+-/* ── INI parsing helpers ──────────────────────────────────────────────────── */
++/* â”€â”€ INI parsing helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+ 
+ static void trim(char *s) {
+     size_t n = strlen(s);
+@@ -139,11 +140,12 @@
+     return (name && name[0]) ? name : "None";
+ }
+ 
+-/* ── File I/O ─────────────────────────────────────────────────────────────── */
++/* â”€â”€ File I/O â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+ 
+ static char s_ini_path[512] = {0};
+ 
+ static void derive_ini_path(const char *exe_path) {
++    if (snesrecomp_data_dir_path("keybinds.ini", s_ini_path, sizeof(s_ini_path))) return;
+ #if defined(__linux__)
+     /* Match host_paths.c: argv[0] names the read-only AppImage payload,
+      * while APPIMAGE names the file beside the launcher's writable settings. */
+@@ -261,7 +263,7 @@
+     printf("[Keybinds] Loaded %s\n", path);
+ }
+ 
+-/* ── Public API ───────────────────────────────────────────────────────────── */
++/* â”€â”€ Public API â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+ 
+ void keybinds_init(const char *exe_path) {
+     derive_ini_path(exe_path);
+@@ -282,7 +284,7 @@
+     return &s_binds;
+ }
+ 
+-/* ── Rebind API (launcher Configure view) ────────────────────────────────── */
++/* â”€â”€ Rebind API (launcher Configure view) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+ 
+ int keybinds_button_count(void) {
+     return (int)(sizeof(s_buttons) / sizeof(s_buttons[0])) - 1;  /* minus NULL terminator */
+--- a/snesrecomp/runner/src/launcher_cache.c
++++ b/snesrecomp/runner/src/launcher_cache.c
+@@ -6,7 +6,8 @@
+ #include <string.h>
+ 
+ static void rom_cache_path(char *out, size_t max_len) {
+-    if (!snesrecomp_exe_dir_path("rom.cfg", out, max_len))
++    if (!snesrecomp_data_dir_path("rom.cfg", out, max_len) &&
++        !snesrecomp_exe_dir_path("rom.cfg", out, max_len))
+         snprintf(out, max_len, "rom.cfg");
+ }
+ 
+--- a/snesrecomp/runner/src/launcher.c
++++ b/snesrecomp/runner/src/launcher.c
+@@ -12,6 +12,7 @@
+ #include "rom_image_verify.h"
+ 
+ #include <stdio.h>
++#include <stdlib.h>
+ #include <string.h>
+ #include <stdint.h>
+ 
+@@ -132,6 +133,8 @@
+         return 0;
+     /* Positional validators preserve the historical warning-and-continue
+      * behavior for explicit command-line overrides. */
++    const char *managed = getenv("RECOMPLAUNCHER");
++    if (managed && strcmp(managed, "1") == 0) return 0;
+     if (positional) {
+         fprintf(stderr, "[Launcher] Warning: continuing anyway with an "
+                         "unverified ROM\n");
+--- a/snesrecomp/runner/src/desktop/host_main.c
++++ b/snesrecomp/runner/src/desktop/host_main.c
+@@ -1,5 +1,5 @@
+ /*
+- * host_main.c — the framework's desktop host. See host_main.h.
++ * host_main.c â€” the framework's desktop host. See host_main.h.
+  *
+  * Ported from SuperMetroidRecomp/src/main.c, which was the most complete host
+  * in the ecosystem at the time (in-game overlays with a frozen-frame present,
+@@ -121,7 +121,7 @@
+ #endif
+ #endif
+ 
+-/* ─────────────────────────────────────────────────────────────────────────── */
++/* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+ 
+ static const SnesDesktopHostGame *g_game;
+ static SnesHdCapture *g_hd_capture;
+@@ -182,7 +182,7 @@
+ #include "opengl.h"   /* snesrecomp_opengl_set_vsync */
+ #endif
+ 
+-/* ── Symbols the framework leaves to the host ─────────────────────────────── */
++/* â”€â”€ Symbols the framework leaves to the host â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+ 
+ bool g_new_ppu = true;
+ 
+@@ -1105,7 +1105,7 @@
+   if (g_script_phase == 1) {
+     // waiting
+     if (g_script_counter > 0) { g_script_counter--; return 0; }
+-    // done waiting — start hold
++    // done waiting â€” start hold
+     g_script_phase = 0;
+     g_script_counter = e->hold_frames;
+   }
+@@ -1173,7 +1173,7 @@
+       }
+       return e->mask;
+     }
+-    // hold done — advance
++    // hold done â€” advance
+     g_script_index++;
+     if (g_script_index < g_script_count) {
+       e = &g_script_entries[g_script_index];
+@@ -1694,7 +1694,7 @@
+   RecordFrameTiming(g_present_frame);
+ }
+ 
+-/* Seat-0 input word the overlays navigate with — the same sources the guest
++/* Seat-0 input word the overlays navigate with â€” the same sources the guest
+  * gets, minus the script (an overlay is a human facility). */
+ static uint32 OverlayNavInputs(void) {
+   return g_input_state | g_pad_buttons | g_gamepad[0].axis_buttons;
+@@ -2240,7 +2240,7 @@
+   GameReset();
+ }
+ 
+-/* ── Audio ────────────────────────────────────────────────────────────────── */
++/* â”€â”€ Audio â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+ 
+ static SDL_mutex *g_audio_mutex;
+ static uint8 *g_audiobuffer, *g_audiobuffer_cur, *g_audiobuffer_end;
+@@ -2396,7 +2396,7 @@
+ #endif
+ }
+ 
+-/* ── SDL_Renderer presenter ───────────────────────────────────────────────── */
++/* â”€â”€ SDL_Renderer presenter â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+ #include "pixel_scale.h"
+ 
+ static SDL_Renderer *g_renderer;
+@@ -2562,7 +2562,7 @@
+ #endif
+ }
+ 
+-/* ── Crash pipeline ───────────────────────────────────────────────────────── */
++/* â”€â”€ Crash pipeline â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+ 
+ static void dump_cpu_state(void) {
+   fprintf(stderr, "  CpuState: A=%04X X=%04X Y=%04X S=%04X D=%04X DB=%02X PB=%02X "
+@@ -2577,8 +2577,8 @@
+           sig, g_last_recomp_func ? g_last_recomp_func : "(unknown)");
+   dump_cpu_state();
+   RecompStackDump();
+-  cpu_trace_dump_dbpb("CRASH — DB/PB mutations");
+-  cpu_trace_dump_recent("CRASH — main trace ring", 256);
++  cpu_trace_dump_dbpb("CRASH â€” DB/PB mutations");
++  cpu_trace_dump_recent("CRASH â€” main trace ring", 256);
+   fflush(stderr);
+   recomp_post_mortem_dump("signal", NULL);
+   _exit(128 + sig);
+@@ -2601,8 +2601,8 @@
+   }
+   dump_cpu_state();
+   RecompStackDump();
+-  cpu_trace_dump_dbpb("SEH CRASH — DB/PB mutations");
+-  cpu_trace_dump_recent("SEH CRASH — main trace ring", 256);
++  cpu_trace_dump_dbpb("SEH CRASH â€” DB/PB mutations");
++  cpu_trace_dump_recent("SEH CRASH â€” main trace ring", 256);
+   fflush(stderr);
+   recomp_post_mortem_dump("seh", info);
+   return EXCEPTION_EXECUTE_HANDLER;
+@@ -2613,7 +2613,7 @@
+   recomp_post_mortem_dump("atexit", NULL);
+ }
+ 
+-/* ── Mods / launcher / netplay glue ───────────────────────────────────────── */
++/* â”€â”€ Mods / launcher / netplay glue â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+ 
+ #if SNESRECOMP_ENABLE_MODS
+ static int g_mods_ready;
+@@ -2778,7 +2778,7 @@
+ #endif /* SNES_HAS_LOBBY_CLIENT */
+ 
+ /* The dump this project was generated from, if the player parked a copy next
+- * to the executable or in the working directory. Not a requirement — it is
++ * to the executable or in the working directory. Not a requirement â€” it is
+  * the habit tools/regen.sh documents, and skipping the prompt for someone
+  * who already followed it is the whole point. */
+ static int FindRomBesideExe(char *out, size_t cap) {
+@@ -2803,9 +2803,9 @@
+   return 0;
+ }
+ 
+-/* ── main ─────────────────────────────────────────────────────────────────── */
+-
+-/* ── The launcher, before boot and mid-game ──────────────────────────────── */
++/* â”€â”€ main â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
++
++/* â”€â”€ The launcher, before boot and mid-game â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+ 
+ /* The ROM this binary was generated from. File scope because both launcher
+  * entries hand it to recomp-ui, and the console resolver checks against it. */
+@@ -3107,9 +3107,10 @@
+   }
+ #endif
+ #if defined(SNESRECOMP_HOST_HAS_CODEGEN)
+-  /* Wire "Generate & rebuild…". No-ops when the SDK, CMake or the build
++  /* Wire "Generate & rebuildâ€¦". No-ops when the SDK, CMake or the build
+    * tree is absent, which is the normal state of a shipped build. */
+-  if (!in_session)
++  const char *managed = getenv("RECOMPLAUNCHER");
++  if (!in_session && !(managed && strcmp(managed, "1") == 0))
+     snesrecomp_codegen_host_autowire(gi, gi->name);
+ #endif
+   if (game->configure_launcher) game->configure_launcher(gi);
+@@ -3409,7 +3410,7 @@
+ #ifndef _WIN32
+   /* On Windows, do NOT install a SIGSEGV handler: the CRT's signal shim
+    * intercepts access violations BEFORE SetUnhandledExceptionFilter, so
+-   * crashes would reach crash_handler with no EXCEPTION_POINTERS — no
++   * crashes would reach crash_handler with no EXCEPTION_POINTERS â€” no
+    * exception record in the minidump/report. With SIGSEGV uninstalled,
+    * AVs reach the SEH filter below with full fault context. */
+   signal(SIGSEGV, crash_handler);
+@@ -3430,7 +3431,7 @@
+    * having to dismiss a popup first. */
+   SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
+ #endif
+-  atexit(post_mortem_atexit);
++  /* Register after optional launcher data-path validation below. */
+   /* MinGW's unbuffered formatted output can issue a write for each character.
+    * An inherited Windows write-through log handle then turns a single line
+    * into seconds of synchronous disk I/O. Batch the formatting; breadcrumbs
+@@ -3440,13 +3441,14 @@
+   setvbuf(stdout, stdout_buffer, _IOFBF, sizeof(stdout_buffer));
+   setvbuf(stderr, stderr_buffer, _IOFBF, sizeof(stderr_buffer));
+   host_report_init(game->display_name, build_version);
++  const char *launcher_data = getenv("RECOMPLAUNCHER_DATA");
+   /* ARM the backwards watcher BEFORE any recompiled code runs. Without
+    * this, the trace ring records but no tripwires fire. Heap-allocate the
+    * cpu trace ring before any tripwire arms (override the size via
+    * SNESRECOMP_CPU_TRACE_RING_ENTRIES). */
+   cpu_trace_init();
+   cpu_trace_arm_default_watches();
+-  /* Capture program path before argv shift — used to place keybinds.ini
++  /* Capture program path before argv shift â€” used to place keybinds.ini
+    * next to the executable. */
+   const char *program_path = (argc >= 1) ? argv[0] : NULL;
+   g_program_path = program_path;
+@@ -3466,6 +3468,14 @@
+   if (args.help) { snesrecomp_host_args_usage(program_path, NULL); return 0; }
+   if (!snesrecomp_host_args_reject_unknown(argc, argv, program_path, NULL))
+     return 2;
++  if (snesrecomp_anchor_to_data_dir() < 0) return 2;
++  if (launcher_data && *launcher_data) {
++    host_report_set_output_directory(launcher_data);
++    MkDir("mods");
++    MkDir("mods/preloaded");
++    MkDir("mods/preloaded/packages");
++  }
++  atexit(post_mortem_atexit);
+   argc--, argv++;
+   const int force_launcher = args.force_launcher;
+   const int no_launcher = args.no_launcher;
+@@ -3684,7 +3694,8 @@
+           return 0;
+         }
+ #if defined(SNESRECOMP_HOST_HAS_CODEGEN)
+-        if (act == RECOMP_LAUNCHER_RESULT_RELAUNCH) {
++        if (act == RECOMP_LAUNCHER_RESULT_RELAUNCH &&
++            !(getenv("RECOMPLAUNCHER") && strcmp(getenv("RECOMPLAUNCHER"), "1") == 0)) {
+           /* The player generated sources and rebuilt: this binary is stale.
+            * Does not return on success. */
+           snesrecomp_codegen_host_relaunch_or_exit(rom_path_buf);
+@@ -3811,7 +3822,7 @@
+     if (start_paused) {
+       debug_server_start_paused();
+ #if SNESRECOMP_TRACE
+-      fprintf(stderr, "[main] Started paused — send 'step N' or 'continue' via TCP\n");
++      fprintf(stderr, "[main] Started paused â€” send 'step N' or 'continue' via TCP\n");
+ #endif
+     }
+   }
+@@ -3842,7 +3853,9 @@
+   if (g_config.audio_samples <= 0 || ((g_config.audio_samples & (g_config.audio_samples - 1)) != 0))
+     g_config.audio_samples = kDefaultSamples;
+ 
+-  SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
++  const char *managed_input = getenv("RECOMPLAUNCHER");
++  SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS,
++              managed_input && strcmp(managed_input, "1") == 0 ? "0" : "1");
+ 
+   // set up SDL
+   SDL_SetMainReady();
+@@ -4200,7 +4213,7 @@
+     }
+     SDL_Event event;
+ 
+-    /* Inert unless SNESRECOMP_CRASH_TEST is set — support drill for the
++    /* Inert unless SNESRECOMP_CRASH_TEST is set â€” support drill for the
+      * whole crash-capture pipeline (minidump + report + crash copy). */
+     host_report_crash_test_tick();
+ 
+@@ -4795,7 +4808,7 @@
+   return g_script_failed ? 3 : 0;
+ }
+ 
+-/* ── Input plumbing ───────────────────────────────────────────────────────── */
++/* â”€â”€ Input plumbing â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+ 
+ /* The FPS readout is the framework OSD's (snes_osd.c: grey panel, turbo and
+  * save-slot toasts share it), toggled by [KeyMap] DisplayPerf. The host used
+@@ -5193,7 +5206,7 @@
+   }
+ }
+ 
+-/* ── config.ini discovery ─────────────────────────────────────────────────── */
++/* â”€â”€ config.ini discovery â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+ 
+ // Go some steps up and find config.ini
+ static void SwitchDirectory(void) {
+--- a/snesrecomp/runner/src/host_report.c
++++ b/snesrecomp/runner/src/host_report.c
+@@ -1,10 +1,10 @@
+ /*
+- * host_report.c — always-on host-side crash/diagnostic capture.
++ * host_report.c â€” always-on host-side crash/diagnostic capture.
+  *
+  * See host_report.h for the module contract. Ships in every build
+  * configuration (Production included): the point is that when a user
+- * we can't reproduce hits a crash, the artifacts next to their exe —
+- * last_run_report.json + crash_report_*.json + crash_minidump_*.dmp —
++ * we can't reproduce hits a crash, the artifacts next to their exe â€”
++ * last_run_report.json + crash_report_*.json + crash_minidump_*.dmp â€”
+  * carry enough to diagnose offline:
+  *
+  *   - breadcrumb ring: which boot stage was reached, with timings and
+@@ -14,11 +14,11 @@
+  *     StackWalk64 become exe+offset resolvable against archived PDBs
+  *     even though ASLR randomizes every run and users have no symbols.
+  *   - minidump: full debugger-openable artifact, written first on the
+- *     SEH path (most robust — before any JSON serialization runs).
++ *     SEH path (most robust â€” before any JSON serialization runs).
+  *
+  * Design rules honored here:
+  *   - always-on ring, queried at dump time (never "armed" at probe
+- *     time) — matches the ring-buffer observability model used by the
++ *     time) â€” matches the ring-buffer observability model used by the
+  *     guest-side rings.
+  *   - recorder is dumb and allocation-free on the crash path; dbghelp
+  *     is resolved dynamically so no game build config needs new libs.
+@@ -80,7 +80,7 @@
+ 
+ #include "desktop/sdl_compat.h"
+ 
+-/* ── Ring storage ───────────────────────────────────────────────────── */
++/* â”€â”€ Ring storage â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+ 
+ #define HOST_BC_CAP 160
+ #define HOST_BC_MSG 192
+@@ -97,9 +97,10 @@
+ static char g_build_version[64] = "dev";
+ static char g_fatal_msg[512];
+ static char g_output_directory[512] = ".";
++static FILE *g_launcher_log;
+ static int  g_has_fatal;
+ 
+-/* ── Lock (lazy-init, same pattern as post_mortem.c) ────────────────── */
++/* â”€â”€ Lock (lazy-init, same pattern as post_mortem.c) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+ 
+ #ifdef _WIN32
+ static CRITICAL_SECTION g_hr_mutex;
+@@ -116,7 +117,7 @@
+ static void hr_unlock(void) { pthread_mutex_unlock(&g_hr_mutex); }
+ #endif
+ 
+-/* ── Monotonic clock (SDL may not be initialized yet) ───────────────── */
++/* â”€â”€ Monotonic clock (SDL may not be initialized yet) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+ 
+ static uint64_t mono_ms_raw(void) {
+ #ifdef _WIN32
+@@ -138,7 +139,7 @@
+     return (uint32_t)(now - base);
+ }
+ 
+-/* ── JSON string escape (local copy; post_mortem.c keeps its own) ───── */
++/* â”€â”€ JSON string escape (local copy; post_mortem.c keeps its own) â”€â”€â”€â”€â”€ */
+ 
+ static void hr_json_escape(const char *src, char *out, size_t cap) {
+     if (cap == 0) return;
+@@ -163,7 +164,7 @@
+     out[o] = 0;
+ }
+ 
+-/* ── Public: init / breadcrumbs / fatal ─────────────────────────────── */
++/* â”€â”€ Public: init / breadcrumbs / fatal â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+ 
+ void host_report_init(const char *game_name, const char *build_version) {
+     if (game_name)     snprintf(g_game_name, sizeof(g_game_name), "%s", game_name);
+@@ -174,6 +175,15 @@
+ void host_report_set_output_directory(const char *directory) {
+     if (!directory || !directory[0]) return;
+     snprintf(g_output_directory, sizeof(g_output_directory), "%s", directory);
++    const char *managed = getenv("RECOMPLAUNCHER");
++    if (managed && strcmp(managed, "1") == 0 && !g_launcher_log) {
++        char current[512], previous[512];
++        snprintf(current, sizeof(current), "%s/session.log", directory);
++        snprintf(previous, sizeof(previous), "%s/session.previous.log", directory);
++        remove(previous);
++        rename(current, previous);
++        g_launcher_log = fopen(current, "w");
++    }
+ }
+ 
+ static void breadcrumb_v(const char *fmt, va_list ap) {
+@@ -192,6 +202,10 @@
+      * writes on Windows. Keep boot/fatal breadcrumbs visible immediately. */
+     fflush(stdout);
+     fflush(stderr);
++    if (g_launcher_log) {
++        fprintf(g_launcher_log, "[host] %s\n", msg);
++        fflush(g_launcher_log);
++    }
+ }
+ 
+ void host_report_breadcrumb(const char *fmt, ...) {
+@@ -211,7 +225,7 @@
+ 
+ int host_report_has_fatal(void) { return g_has_fatal; }
+ 
+-/* ── Host environment serialization ─────────────────────────────────── */
++/* â”€â”€ Host environment serialization â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+ 
+ static void dump_build_json(FILE *f) {
+     char esc_game[128], esc_ver[128];
+@@ -417,7 +431,7 @@
+     }
+     fprintf(f, "\n  ],\n");
+ #elif defined(__linux__)
+-    /* dl_iterate_phdr gives every loaded object's base — same ASLR
++    /* dl_iterate_phdr gives every loaded object's base â€” same ASLR
+      * resolution story as the Windows module list. */
+     fprintf(f, "  \"modules\": [");
+     HrPhdrState st = { f, 0 };
+@@ -457,7 +471,7 @@
+     dump_breadcrumbs_json(f);
+ }
+ 
+-/* ── Crash artifacts ────────────────────────────────────────────────── */
++/* â”€â”€ Crash artifacts â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+ 
+ static void utc_stamp(char *out, size_t cap) {
+     time_t tt = time(NULL);
+@@ -479,7 +493,7 @@
+     /* MiniDumpWriteDump prototype, resolved dynamically. */
+     typedef BOOL (WINAPI *pMiniDumpWriteDump_t)(
+         HANDLE, DWORD, HANDLE, int, void *, void *, void *);
+-    /* MINIDUMP_EXCEPTION_INFORMATION layout (dbghelp.h) — declared
++    /* MINIDUMP_EXCEPTION_INFORMATION layout (dbghelp.h) â€” declared
+      * locally so this file doesn't need dbghelp.h/link at build time.
+      * dbghelp.h declares the MINIDUMP_* structs under 4-byte packing
+      * (pshpack4.h); without it, x64 padding puts ExceptionPointers at
+@@ -519,7 +533,7 @@
+     /* MiniDumpWithIndirectlyReferencedMemory (0x40) +
+      * MiniDumpScanMemory (0x10) + MiniDumpWithThreadInfo (0x1000) +
+      * MiniDumpWithUnloadedModules (0x20): full thread stacks + the
+-     * memory they reference, a few MB — rich enough to debug, small
++     * memory they reference, a few MB â€” rich enough to debug, small
+      * enough for a GitHub attachment. */
+     int dump_type = 0x40 | 0x10 | 0x1000 | 0x20;
+     BOOL ok = pWrite(GetCurrentProcess(), GetCurrentProcessId(), file,
+@@ -562,7 +576,7 @@
+     return dst;
+ }
+ 
+-/* ── Crash drill ────────────────────────────────────────────────────── */
++/* â”€â”€ Crash drill â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+ 
+ extern void Die(const char *error);
+ 
+--- a/snesrecomp/runner/src/snes/tier2_capture.c
++++ b/snesrecomp/runner/src/snes/tier2_capture.c
+@@ -223,9 +223,13 @@
+         }
+     } else {
+         char root[PATH_CAP], dir[PATH_CAP];
+-        const char *base = getenv("SNESRECOMP_COVERAGE_DIR");
+-        if (base && *base) snprintf(root, sizeof root, "%s", base);
+-        else {
++        const char *base = getenv("RECOMPLAUNCHER_DATA");
++        if (base && *base) {
++            if (snprintf(root, sizeof root, "%s/cache", base) >= (int)sizeof root) goto bad_path;
++        } else {
++          base = getenv("SNESRECOMP_COVERAGE_DIR");
++          if (base && *base) snprintf(root, sizeof root, "%s", base);
++          else {
+ #ifdef _WIN32
+             base = getenv("LOCALAPPDATA");
+             snprintf(root, sizeof root, "%s%s", base && *base ? base : ".",
+@@ -238,6 +242,7 @@
+                 snprintf(root, sizeof root, "%s/.snesrecomp-coverage", base && *base ? base : ".");
+             }
+ #endif
++          }
+         }
+         if (enabled && capture_mkdir(root) && errno != EEXIST) goto bad_path;
+         if (snprintf(dir, sizeof dir, "%s/%s", root, id) >= (int)sizeof dir) goto bad_path;
+--- a/snesrecomp/host/snesrecomp_codegen_host.c
++++ b/snesrecomp/host/snesrecomp_codegen_host.c
+@@ -1,4 +1,4 @@
+-/* Portable generate → rebuild → relaunch host for recomp-ui setup wizards. */
++/* Portable generate â†’ rebuild â†’ relaunch host for recomp-ui setup wizards. */
+ 
+ /* posix_spawn, fdopen, setenv: POSIX, not ISO C. A strict -std=c11 without
+  * this hides them; CMake's default gnu11 does not, which is how it built
+@@ -15,6 +15,11 @@
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
++
++static int managed_by_recomplauncher(void) {
++    const char *value = getenv("RECOMPLAUNCHER");
++    return value && strcmp(value, "1") == 0;
++}
+ 
+ #if defined(_WIN32)
+ #  include <windows.h>
+@@ -67,7 +72,7 @@
+     return (v && v[0]) ? v : d;
+ }
+ 
+-/* ── What the child processes said ──────────────────────────────────────────
++/* â”€â”€ What the child processes said â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  *
+  * The wizard shows one line at a time and then reports "exit 1", which told a
+  * developer nothing about WHICH of 150 compile steps failed. Three outlets:
+@@ -383,7 +388,7 @@
+ }
+ 
+ 
+-/* ── Portable toolchain ──────────────────────────────────────────────────────
++/* â”€â”€ Portable toolchain â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  *
+  * A setup zip carries source and a setup binary; the compiler, cmake, ninja
+  * and python that turn the player's ROM into a playable build come from the
+@@ -749,6 +754,10 @@
+ static int host_ensure_toolchain_with_progress(
+     int download, const char* zip_path, char* err_msg, size_t err_cap,
+     RecompLauncherCPrepareProgressFn on_progress, void* progress_ctx) {
++    if (managed_by_recomplauncher()) {
++        snprintf(err_msg, err_cap, "RecompLauncher keeps this up to date.");
++        return 0;
++    }
+     char why[256];
+     const int force = (download == 2);
+     if (!force && resolve_tools(why, sizeof(why)))
+@@ -763,7 +772,7 @@
+ 
+     char dest[1400];
+     if (zip_path && zip_path[0]) {
+-        if (on_progress) on_progress(progress_ctx, 0.05f, "Installing toolchain from zip…");
++        if (on_progress) on_progress(progress_ctx, 0.05f, "Installing toolchain from zipâ€¦");
+         if (!join_path(dest, sizeof(dest), cache, "offline")) return 0;
+         if (!extract_zip(zip_path, dest, err_msg, err_cap)) return 0;
+     } else if (download) {
+@@ -773,10 +782,10 @@
+         if (!join_path(zip, sizeof(zip), cache, "dl/" SNESRECOMP_TC_ASSET)) return 0;
+         if (on_progress)
+             on_progress(progress_ctx, 0.05f,
+-                        force ? "Downloading toolchain update…"
+-                              : "Downloading portable cmake/clang (this is large; one time per machine)…");
++                        force ? "Downloading toolchain updateâ€¦"
++                              : "Downloading portable cmake/clang (this is large; one time per machine)â€¦");
+         if (!download_file(url, zip, err_msg, err_cap)) return 0;
+-        if (on_progress) on_progress(progress_ctx, 0.70f, "Unpacking toolchain…");
++        if (on_progress) on_progress(progress_ctx, 0.70f, "Unpacking toolchainâ€¦");
+         if (!join_path(dest, sizeof(dest), cache, "latest")) return 0;
+         if (!extract_zip(zip, dest, err_msg, err_cap)) return 0;
+         remove(zip);
+@@ -787,7 +796,7 @@
+         return 0;
+     }
+ 
+-    if (on_progress) on_progress(progress_ctx, 0.95f, "Checking toolchain…");
++    if (on_progress) on_progress(progress_ctx, 0.95f, "Checking toolchainâ€¦");
+     if (!resolve_tools(why, sizeof(why))) {
+         snprintf(err_msg, err_cap, "Toolchain installed but unusable: %s", why);
+         return 0;
+@@ -814,6 +823,7 @@
+ 
+ static int host_toolchain_update_available(char* local_ver, size_t local_cap,
+                                            char* remote_ver, size_t remote_cap) {
++    if (managed_by_recomplauncher()) return 0;
+     local_ver[0] = '\0';
+     remote_ver[0] = '\0';
+     activate_toolchain();
+@@ -1186,7 +1196,7 @@
+     }
+     step_log_open("snesrecomp generate");
+     if (on_progress)
+-        on_progress(progress_ctx, 0.02f, "Starting snesrecomp generate…");
++        on_progress(progress_ctx, 0.02f, "Starting snesrecomp generateâ€¦");
+ 
+ #if defined(_WIN32)
+     if (!run_generate_win(source_path, on_progress, progress_ctx, err_msg,
+@@ -1443,6 +1453,10 @@
+                              size_t out_cap, char* err_msg, size_t err_cap,
+                              RecompLauncherCPrepareProgressFn on_progress,
+                              void* progress_ctx) {
++    if (managed_by_recomplauncher()) {
++        snprintf(err_msg, err_cap, "RecompLauncher keeps this up to date.");
++        return 0;
++    }
+     (void)rom_path;
+     g_relaunch_is_helper = 0;
+     if (!g_ready || !g_build_dir[0]) {
+@@ -1454,7 +1468,7 @@
+     char why[256];
+     if (!resolve_tools(why, sizeof(why))) {
+         if (on_progress)
+-            on_progress(progress_ctx, 0.02f, "Toolchain missing — fetching…");
++            on_progress(progress_ctx, 0.02f, "Toolchain missing â€” fetchingâ€¦");
+         if (!host_ensure_toolchain_with_progress(1, NULL, err_msg, err_cap,
+                                                  on_progress, progress_ctx))
+             return 0;
+@@ -1467,24 +1481,24 @@
+ #if defined(_WIN32)
+     if (on_progress)
+         on_progress(progress_ctx, 0.4f,
+-                    "Scheduling Windows rebuild after exit…");
++                    "Scheduling Windows rebuild after exitâ€¦");
+     if (!write_windows_deferred_rebuild_helper(err_msg, err_cap))
+         return 0;
+     g_relaunch_is_helper = 1;
+     snprintf(out_exe_path, out_cap, "%s", g_helper_path);
+     if (on_progress)
+         on_progress(progress_ctx, 1.0f,
+-                    "Exiting so Windows can rebuild safely…");
++                    "Exiting so Windows can rebuild safelyâ€¦");
+     return 1;
+ #else
+     if (!build_dir_is_configured()) {
+         if (on_progress)
+-            on_progress(progress_ctx, 0.05f, "Configuring build (first time)…");
++            on_progress(progress_ctx, 0.05f, "Configuring build (first time)â€¦");
+         if (!run_cmake_configure_posix(on_progress, progress_ctx, err_msg, err_cap))
+             return 0;
+     }
+     if (on_progress)
+-        on_progress(progress_ctx, 0.30f, "Starting cmake --build…");
++        on_progress(progress_ctx, 0.30f, "Starting cmake --buildâ€¦");
+     if (!run_cmake_build_posix(on_progress, progress_ctx, err_msg, err_cap))
+         return 0;
+     if (!path_is_file(g_exe_path)) {
+@@ -1499,7 +1513,7 @@
+ #endif
+ }
+ 
+-/* ── Setup build → playable build handoff ────────────────────────────────
++/* â”€â”€ Setup build â†’ playable build handoff â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  *
+  * THE BUG THIS EXISTS TO PREVENT, in the player's words: "First launch seems
+  * fine, game loads, if I close it, I cannot open it again."
+@@ -1604,14 +1618,14 @@
+     if (have_self && file_is_newer(self, g_exe_path)) {
+         fprintf(stderr,
+                 "snesrecomp-codegen: %s is newer than the rebuilt game in "
+-                "build/ — rebuild before playing, or the update does nothing\n",
++                "build/ â€” rebuild before playing, or the update does nothing\n",
+                 self);
+         return;
+     }
+ 
+     fprintf(stderr,
+             "snesrecomp-codegen: this is the setup build; the rebuilt game is "
+-            "%s — starting it instead\n", g_exe_path);
++            "%s â€” starting it instead\n", g_exe_path);
+ 
+ #if defined(_WIN32)
+     {
+@@ -1627,7 +1641,7 @@
+                             g_project_root[0] ? g_project_root : NULL, &si,
+                             &pi)) {
+             /* Not fatal: fall through and let the wizard explain itself. */
+-            fprintf(stderr, "snesrecomp-codegen: could not start it (%lu) — "
++            fprintf(stderr, "snesrecomp-codegen: could not start it (%lu) â€” "
+                             "staying in the setup host\n",
+                     (unsigned long)GetLastError());
+             return;
+@@ -1655,6 +1669,7 @@
+ #endif /* SNESRECOMP_SETUP_HOST */
+ 
+ void snesrecomp_codegen_host_relaunch_or_exit(const char* rom_path) {
++    if (managed_by_recomplauncher()) return;
+     char exe[512];
+     if (!recomp_launcher_relaunch_exe(exe, sizeof(exe)) || !exe[0]) {
+         fprintf(stderr, "snesrecomp-codegen: relaunch requested but no path\n");
+@@ -1732,6 +1747,7 @@
+ 
+ void snesrecomp_codegen_host_apply(RecompLauncherCGameInfo* gi,
+                                    const SnesrecompCodegenHostConfig* cfg) {
++    if (managed_by_recomplauncher()) return;
+     if (!gi || !cfg || !cfg->cmake_target || !cfg->exe_basename)
+         return;
+ 
+@@ -1803,15 +1819,15 @@
+     gi->prepare_with_progress = host_prepare_generate;
+     gi->prepare_use_selected_rom = 1;
+     gi->prepare_section_title = "2. Generate C sources & rebuild";
+-    gi->prepare_busy_status = "Generating sources…";
+-    gi->prepare_success_status = "Sources ready — building…";
++    gi->prepare_busy_status = "Generating sourcesâ€¦";
++    gi->prepare_success_status = "Sources ready â€” buildingâ€¦";
+ 
+     /* Rebuild is always offered once the project tree is known: the build
+      * directory is created on first use and the toolchain is fetched on
+      * demand, so neither being absent now is a reason to demote the button. */
+     const int can_rebuild = resolve_build_paths();
+     if (can_rebuild) {
+-        gi->prepare_disc_label = "Generate & rebuild…";
++        gi->prepare_disc_label = "Generate & rebuildâ€¦";
+ #if defined(_WIN32)
+         gi->prepare_disc_note =
+             cfg->prepare_note_windows
+@@ -1819,9 +1835,9 @@
+                 : "Regenerates sources with the local snesrecomp SDK, then "
+                   "quits and rebuilds via a helper so the running .exe is not "
+                   "locked. You must legally own this ROM.";
+-        gi->rebuild_busy_status = "Scheduling rebuild…";
++        gi->rebuild_busy_status = "Scheduling rebuildâ€¦";
+         gi->rebuild_success_status =
+-            "Exiting for Windows rebuild — a console will finish the build…";
++            "Exiting for Windows rebuild â€” a console will finish the buildâ€¦";
+ #else
+         gi->prepare_disc_note =
+             cfg->prepare_note
+@@ -1829,19 +1845,19 @@
+                 : "Regenerates sources with the local snesrecomp SDK, then "
+                   "runs cmake --build and restarts into the new binary. You "
+                   "must legally own this ROM.";
+-        gi->rebuild_busy_status = "Building game…";
+-        gi->rebuild_success_status = "Build complete — restarting…";
++        gi->rebuild_busy_status = "Building gameâ€¦";
++        gi->rebuild_success_status = "Build complete â€” restartingâ€¦";
+ #endif
+         gi->rebuild_with_progress = host_rebuild_game;
+         gi->rebuild_after_prepare = 1;
+         gi->relaunch_after_rebuild = 1;
+     } else {
+-        gi->prepare_disc_label = "Generate sources…";
++        gi->prepare_disc_label = "Generate sourcesâ€¦";
+         gi->prepare_disc_note =
+             cfg->prepare_note_no_cmake
+                 ? cfg->prepare_note_no_cmake
+                 : "Regenerates sources with the local snesrecomp SDK. "
+-                  "CMake/build dir not found — rebuild manually with "
++                  "CMake/build dir not found â€” rebuild manually with "
+                   "cmake --build, then relaunch.";
+         gi->prepare_success_status =
+             "Sources generated. Rebuild manually, then relaunch.";

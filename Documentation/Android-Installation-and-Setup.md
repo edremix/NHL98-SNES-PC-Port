@@ -1,6 +1,6 @@
 # NHL 98 SNES PC-Port by edremix
 
-Android Installation and Setup - Release 1.1.0
+Android Installation and Setup - Release 1.3.0
 
 ## Install or update
 
@@ -12,7 +12,7 @@ Tap Play NHL 98 and use landscape orientation. Original 4:3 preserves proportion
 
 ## Export saved games
 
-Exit the game with Android Back first. In Saved games and backups, tap Export saved games. Choose an external document location in the Android file picker. Keep the resulting ZIP outside the app folder. The ZIP contains recognized save files and a checksum manifest, without the ROM or app settings. No broad storage or network permission is requested.
+Exit the game with Android Back first. In Saved games and backups, tap Export saved games. Choose an external document location in the Android file picker. Keep the resulting ZIP outside the app folder. The ZIP contains recognized save files and a checksum manifest, without the ROM or app settings. No broad storage permission is requested. INTERNET enables the achievements SDK localhost channel.
 
 ## Import saved games
 
@@ -24,8 +24,8 @@ After a restore, Export saved games also offers Previous saves before last resto
 
 ## Audio and troubleshooting
 
-Stable is the recommended existing audio profile; Balanced uses a smaller buffer. The accepted Update 4 native game/audio libraries and touch controls are unchanged. If a transition develops audio problems, return to the launcher and use Audio diagnostics, then Copy to inspect or share local counters. Nothing is uploaded automatically.
+Stable is the recommended existing audio profile; Balanced uses a smaller buffer. The accepted audio behavior and touch controls are retained. The SDL audio library is byte-identical to Update 4; the game library adds the achievements SDK hooks. If a transition develops audio problems, return to the launcher and use Audio diagnostics, then Copy to inspect or share local counters. Nothing is uploaded automatically.
 
 ## Version and checks
 
-Release 1.1.0, Android version code 6, keeps the existing app identity and signing certificate. Save archive round trips, invalid archive rejection and failed-write rollback are tested on the JVM. Release signatures, manifests, ROM inclusion and native-library equality/alignment are checked. The new Android file-picker flow has not been tested on a physical phone. Full-match testing remains with the user. This is an unofficial SNESRecomp hybrid.
+Release 1.3.0, Android version code 9, retains the existing app identity and signing certificate. All eleven achievement event strings are built into the native library. Signature, manifest, ROM exclusion and native ELF/APK 16 KB alignment passed. Physical-phone and production online achievement testing remain outstanding. This is an unofficial SNESRecomp hybrid.

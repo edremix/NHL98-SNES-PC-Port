@@ -1,0 +1,101 @@
+{
+  "format": 1,
+  "game": "nhl98-snes-pc-port",
+  "source": "events",
+  "console": "snes",
+  "versions": "1.3.0",
+  "achievements": [
+    {
+      "id": 1,
+      "title": "Light the Lamp",
+      "description": "Score a new goal with your human-controlled team in an exhibition or playoff match against the CPU.",
+      "points": 5,
+      "event": "nhl98_first_goal",
+      "icon": "target:orange"
+    },
+    {
+      "id": 2,
+      "title": "Final Horn, First Victory",
+      "description": "Win an exhibition or playoff match against the CPU, playing from the opening face-off through the final result without loading a save state.",
+      "points": 10,
+      "event": "nhl98_first_win",
+      "icon": "trophy:gold"
+    },
+    {
+      "id": 3,
+      "title": "Keep the Net Clean",
+      "description": "Win an exhibition or playoff match against the CPU without conceding a goal, playing the whole match without loading a save state.",
+      "points": 10,
+      "event": "nhl98_shutout_win",
+      "icon": "shield:blue"
+    },
+    {
+      "id": 4,
+      "title": "Hat Collection",
+      "description": "Score a third goal with the same player in one exhibition or playoff match against the CPU.",
+      "points": 10,
+      "event": "nhl98_hat_trick",
+      "icon": "star:orange"
+    },
+    {
+      "id": 5,
+      "title": "Extra Skater, Extra Goal",
+      "description": "Score on a power play with penalties enabled against the CPU.",
+      "points": 10,
+      "event": "nhl98_power_play_goal",
+      "icon": "bolt:gold"
+    },
+    {
+      "id": 6,
+      "title": "Outnumbered, Not Outscored",
+      "description": "Score short-handed with penalties enabled against the CPU.",
+      "points": 10,
+      "event": "nhl98_short_handed_goal",
+      "icon": "swords:blue"
+    },
+    {
+      "id": 7,
+      "title": "Discipline Wins",
+      "description": "Win a complete match against the CPU without a penalty, keeping penalties enabled throughout.",
+      "points": 10,
+      "event": "nhl98_fair_play_win",
+      "icon": "medal:green"
+    },
+    {
+      "id": 8,
+      "title": "Opening Round Secured",
+      "description": "Clinch the first playoff series with a full-match win against the CPU.",
+      "points": 10,
+      "event": "nhl98_playoff_round_1",
+      "icon": "flag:blue"
+    },
+    {
+      "id": 9,
+      "title": "Through to the Conference Final",
+      "description": "Clinch the second playoff series with a full-match win against the CPU.",
+      "points": 25,
+      "event": "nhl98_playoff_round_2",
+      "icon": "flag:purple"
+    },
+    {
+      "id": 10,
+      "title": "A Place in the Final",
+      "description": "Clinch the third playoff series with a full-match win against the CPU.",
+      "points": 25,
+      "event": "nhl98_playoff_round_3",
+      "icon": "crown:orange"
+    },
+    {
+      "id": 11,
+      "title": "Lift the Stanley Cup",
+      "description": "Clinch the championship series with a full-match win against the CPU.",
+      "points": 50,
+      "event": "nhl98_stanley_cup",
+      "icon": "trophy:gold",
+      "type": "win"
+    }
+  ],
+  "copies": [
+    "sha1:6ca7cefa28d701c0be8c2b987e1ce5893613f4c4"
+  ]
+}

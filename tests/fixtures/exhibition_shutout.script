@@ -1,0 +1,48 @@
+wait 6600
+dump title
+press start 12
+wait 180
+press start 12
+wait 180
+press start 12
+wait 180
+press start 12
+wait 180
+press start 12
+wait 180
+press start 12
+wait 180
+press left 12
+wait 30
+dump controllers
+press start 12
+wait 1800
+press start 12
+wait 600
+dump game-menu
+press b 12
+wait 600
+dump game-running
+poke 12d0 0100
+wait 4
+dump own-goal
+poke 112a 0100
+wait 600
+dump end0
+press b 12
+wait 600
+dump next0
+poke 112a 0100
+wait 600
+dump end1
+press b 12
+wait 600
+dump next1
+poke 112a 0100
+wait 600
+dump end2
+press b 12
+wait 600
+dump next2
+savestate 5
+quit

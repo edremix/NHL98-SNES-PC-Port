@@ -1,6 +1,6 @@
 # NHL 98 SNES PC-Port by edremix
 
-Windows Installation and Setup - Release 1.1.0
+Windows Installation and Setup - Release 1.3.0
 
 ## Installation
 
@@ -28,4 +28,4 @@ Close the game before copying saves. Back up the saves folder and Migration-Back
 
 ## Version and checks
 
-Installer release 1.1.0 uses the unchanged Windows game executable 1.0.2. Automated custom-folder installation, both ROM variants, conflict policies, direct save-folder import, in-place preservation, uninstall retention and a short game startup are checked. Full-match testing remains with the user. This is an unofficial SNESRecomp hybrid, not an official EA/NHL release.
+Release 1.3.0 includes eleven original RecompAchievements events and the official SDK. ROM rejection/import, custom-folder installation, update preservation, game startup and uninstall data retention passed. Earlier migration conflict tests remain documented in release history. Online account awards need hosted-set approval. This is an unofficial SNESRecomp hybrid.

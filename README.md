@@ -1,11 +1,24 @@
 # NHL 98 SNES PC-Port by edremix
 
-Unofficial Windows and Android runtime packages for NHL 98 (USA), release 1.1.0.
+<a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+
+Unofficial Windows and Android runtime packages for NHL 98 (USA), release 1.3.0.
 **No game ROM is distributed. You must provide your own original NHL 98 (USA) SNES ROM.**
 
 <a href="https://www.buymeacoffee.com/edremix" target="_blank"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" style="height: 60px !important;width: 217px !important;" ></a>
 
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/J3J51IXR7B)
+
+
+## RecompLauncher (portable release 1.3.0)
+
+Use the **Windows-x64.zip** portable build, not the legacy setup EXE. Extract it and add the folder in RecompLauncher's Developer tools, or install the published portable release from the catalog once listed. Pick your own NHL 98 (USA) `.sfc`/`.smc` ROM in Easy Setup, choose settings on the game page, and press Play. Extract zipped ROMs first. No ROM is included.
+
+The root `recomplauncher.json` ships next to `NHL98Recomp.exe` in every portable ZIP produced by `scripts/package_recomplauncher.py`. Launcher-managed settings, saves, key bindings, mods and logs go only under `recompdata` (`RECOMPLAUNCHER_DATA`). Standalone behavior stays unchanged. No old saves or settings are automatically copied. The Android 1.3.0 APK keeps the same package and signing key and adds the upstream save door for its private save folders; PC/phone save sharing is not declared.
+
+Version 1.3.0 adds eleven original exhibition/playoff achievements through the official SDK. Online awards require RecompLauncher set review/activation; see [Recomp Achievements](Documentation/RecompAchievements.md).
+
+See [integration/build instructions](integration/README.md), [launcher setup](Documentation/RecompLauncher.md) and [validation/remaining standards](Documentation/RecompLauncher-Report.md).
 
 ## Downloads
 
@@ -13,8 +26,9 @@ Open this repository's **Releases** page and download:
 
 | Platform | Release asset | Requirements |
 | --- | --- | --- |
-| Windows | `NHL98-Release-1.1.0-Setup-Without-ROM.exe` | Windows x64 |
-| Android | `NHL98-Android-1.1.0-Without-ROM-arm64.apk` | Android 8.0+, ARM64 |
+| Windows portable / RecompLauncher | `NHL98-1.3.0-Windows-x64.zip` | Windows x64 |
+| Windows | `NHL98-1.3.0-Windows-x64-Setup-Without-ROM.exe` | Windows x64 |
+| Android | `NHL98-1.3.0-Android-arm64.apk` | Android 8.0+, ARM64 |
 
 The Windows installer asks for the ROM location and integrates a verified local copy. On Android, tap **Select NHL 98 ROM** after installing. Different revisions, regions and patched ROMs are rejected.
 
@@ -38,7 +52,7 @@ Close the game before backing up saves. Update Android in place; uninstalling de
 
 ## Version and status
 
-Windows installer 1.1.0 retains native executable 1.0.2. Android app 1.1.0 (version code 6) retains the accepted Update 4 native game/audio libraries. This is a mostly interpreted SNESRecomp hybrid, not a complete native recompilation. Full-match qualification and the new Android file-picker check on a physical device remain outstanding.
+Windows and Android release 1.3.0 include the official RecompAchievements SDK and eleven original events; Android version code is 9. Original rendering and accepted audio behavior are retained. This remains a mostly interpreted SNESRecomp hybrid. Online awards require hosted-set approval; physical Android and unassisted full-campaign qualification remain outstanding.
 
 ## Notices
 
