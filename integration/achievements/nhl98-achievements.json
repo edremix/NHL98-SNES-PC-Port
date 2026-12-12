@@ -1,0 +1,36 @@
+{
+  "format": 1,
+  "game": "nhl98-snes-pc-port",
+  "source": "events",
+  "console": "snes",
+  "versions": "1.2.1",
+  "achievements": [
+    {
+      "id": 1,
+      "title": "Light the Lamp",
+      "description": "Score a new goal with your human-controlled team in an exhibition match against the CPU.",
+      "points": 5,
+      "event": "nhl98_first_goal",
+      "icon": "target:orange"
+    },
+    {
+      "id": 2,
+      "title": "Final Horn, First Victory",
+      "description": "Win an exhibition match against the CPU, playing from the opening face-off through the final result without loading a save state.",
+      "points": 10,
+      "event": "nhl98_first_win",
+      "icon": "trophy:gold"
+    },
+    {
+      "id": 3,
+      "title": "Keep the Net Clean",
+      "description": "Win an exhibition match against the CPU without conceding a goal, playing the whole match without loading a save state.",
+      "points": 10,
+      "event": "nhl98_shutout_win",
+      "icon": "shield:blue"
+    }
+  ],
+  "copies": [
+    "sha1:6ca7cefa28d701c0be8c2b987e1ce5893613f4c4"
+  ]
+}

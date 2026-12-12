@@ -10,11 +10,13 @@ Unofficial Windows and Android runtime packages for NHL 98 (USA), release 1.1.0.
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/J3J51IXR7B)
 
 
-## RecompLauncher (portable release 1.2.0)
+## RecompLauncher (portable release 1.2.1)
 
 Use the **Windows-x64.zip** portable build, not the legacy setup EXE. Extract it and add the folder in RecompLauncher's Developer tools, or install the published portable release from the catalog once listed. Pick your own NHL 98 (USA) `.sfc`/`.smc` ROM in Easy Setup, choose settings on the game page, and press Play. Extract zipped ROMs first. No ROM is included.
 
-The root `recomplauncher.json` ships next to `NHL98Recomp.exe` in every portable ZIP produced by `scripts/package_recomplauncher.py`. Launcher-managed settings, saves, key bindings, mods and logs go only under `recompdata` (`RECOMPLAUNCHER_DATA`). Standalone behavior stays unchanged. No old saves or settings are automatically copied. The Android 1.2.0 APK keeps the same package and signing key and adds the upstream save door for its private save folders; PC/phone save sharing is not declared.
+The root `recomplauncher.json` ships next to `NHL98Recomp.exe` in every portable ZIP produced by `scripts/package_recomplauncher.py`. Launcher-managed settings, saves, key bindings, mods and logs go only under `recompdata` (`RECOMPLAUNCHER_DATA`). Standalone behavior stays unchanged. No old saves or settings are automatically copied. The Android 1.2.1 APK keeps the same package and signing key and adds the upstream save door for its private save folders; PC/phone save sharing is not declared.
+
+Version 1.2.1 adds three original exhibition achievements through the official SDK. Online awards require RecompLauncher set review/activation; see [Recomp Achievements](Documentation/RecompAchievements.md).
 
 See [integration/build instructions](integration/README.md), [launcher setup](Documentation/RecompLauncher.md) and [validation/remaining standards](Documentation/RecompLauncher-Report.md).
 

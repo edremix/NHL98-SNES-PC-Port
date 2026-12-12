@@ -1,3 +1,11 @@
+## 1.2.1 — Recomp Achievements foundation
+
+- Add three original exhibition-vs-CPU achievements: first goal, first full-match win and shutout win.
+- Observe verified USA ROM state read-only; exclude CPU-only/PvP/unsupported modes and prevent awards from loaded results.
+- Report save-state/script/mod sessions as Casual through the official pinned SDK.
+- Add signed ROM-free Android code 8 with localhost achievement channel and session forwarding.
+- Add observer, actual-engine and SDK channel tests; hosted set activation remains pending.
+
 # Changelog
 
 ## 1.2.0 - RecompLauncher support

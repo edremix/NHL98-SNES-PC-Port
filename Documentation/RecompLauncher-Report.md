@@ -25,7 +25,7 @@ Not tested: an actual RecompLauncher installation/Developer Tools session, physi
 - Medium — End-to-end RecompLauncher device testing, Android backup/restore and controller/TV navigation qualification.
 - Small — Further controller glyph/Big Picture presentation polish after interactive testing.
 - Medium — Modern standalone per-user storage and migration. This change only opts into launcher-provided storage and preserves existing standalone behavior.
-- Medium — RetroAchievements/RecompAchievements integration. No achievements support is claimed or enabled.
+- Medium — Production RecompAchievements set approval and device qualification. Three original events are implemented in 1.2.1; see RecompAchievements.md. Separate RetroAchievements login remains disabled.
 - Large — A fully public, reproducible source-build/CI distribution. This repository distributes binaries and source integration patches; existing generated ROM-derived source is not published.
 
 ## Uncertainties and release handoff

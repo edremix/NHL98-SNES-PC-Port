@@ -10,6 +10,12 @@ def package(payload:Path, repository:Path, output:Path, version:str)->Path:
     # Explicit allowlist: ROMs, saves, config, signing material, setup programs,
     # development trees and local absolute paths are never release inputs.
     files={'NHL98Recomp.exe':executable,'recomplauncher.json':profile,'README.md':repository/'README.md'}
+    # Optional original achievement set and maintainer/test guide, never RAM fixtures.
+    achievements=repository/'integration/achievements'
+    for name in ['nhl98-achievements.json','README.md']:
+        if (achievements/name).is_file():files['achievements/'+name]=achievements/name
+    for name in ['integration/README.md','integration/achievements/README.md']:
+        if (repository/name).is_file():files[name]=repository/name
     if (payload/'nhl98.ico').is_file():files['nhl98.ico']=payload/'nhl98.ico'
     for folder in ['licenses','Documentation']:
         for p in (repository/folder).rglob('*'):
