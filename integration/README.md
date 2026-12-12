@@ -15,3 +15,7 @@ python scripts/package_recomplauncher.py --payload /path/to/built-payload --outp
 The payload folder contains NHL98Recomp.exe and optionally nhl98.ico. The script always includes the repository's root profile, README, documentation and licenses. Its explicit allowlist excludes ROMs, saves, config, signing keys, SDKs and installer programs. Release name: NHL98-1.2.0-Windows-x64.zip. Do not upload an installer as the launcher build. Upload the APK itself as NHL98-1.2.0-Android-arm64.apk, never in a ZIP. Keep Linux/macOS absent until actual builds exist and have been tested.
 
 Validate the profile with a Draft-07 JSON Schema validator and the current upstream docs/recomplauncher.schema.json. Run tests/recomplauncher_smoke.py with --exe, --rom (your own copy), and a new --work directory. Add the extracted ZIP as a local build in the launcher for final interactive verification.
+
+## Release 1.3.0 achievements
+
+Apply the cumulative 1.3.0 achievement patches after the base launcher integration below; see [achievement build instructions](achievements/README.md). Current Android version code is 9.

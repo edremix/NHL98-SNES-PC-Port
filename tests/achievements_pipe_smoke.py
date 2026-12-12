@@ -41,7 +41,7 @@ def main():
  with (qa/'run.log').open('w') as f:process=subprocess.run([str(exe),'--no-launcher','--rom',str(a.rom.resolve()),'--config',str(cfg),'--resume-state',str(snapshot),'--script',str(script)],env=env,cwd=qa,stdout=f,stderr=subprocess.STDOUT,timeout=35)
  t.join(3);assert process.returncode==0 and not errors and not t.is_alive(),(process.returncode,errors)
  (qa/'messages.json').write_text(json.dumps(messages,indent=2))
- assert messages[0]['t']=='hello' and messages[0]['console']=='snes' and messages[0]['version']=='1.2.1'
+ assert messages[0]['t']=='hello' and messages[0]['console']=='snes' and messages[0]['version']=='1.3.0'
  assert any(m['t']=='save_loaded' for m in messages)
  assert any(m['t']=='casual' and m['reason']=='save_state' for m in messages)
  assert any(m['t']=='casual' and m['reason']=='input_script' for m in messages)

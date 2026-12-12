@@ -1,7 +1,10 @@
-# Release 1.1.0 validation
+# Release 1.3.0 validation
 
-Windows: both ROM variants installed in custom paths. Both conflict rules preserve expected copies; nonconflicting saves merge, unsupported files are ignored, source files remain unchanged. Direct saves-folder selection, in-place preservation, missing-source rejection, uninstall retention and fresh native game startup passed. CLI test mode skips shortcut/registry registration, so automatic detection is implemented against the standard uninstall key but was not exercised with a real registered upgrade in this run. Native executable is unchanged from 1.0.2.
+- Observer: 368 passing checks, including captured-state cases, both human team sides, both save slots and single-game/best-of-seven series gating.
+- Actual Windows game: all eleven events observed in four controlled Casual fixture runs; the guest updated each playoff series-won counter. Fixtures set scores, official goal records, clock and initial playoff progress; this is not an unassisted campaign playthrough.
+- SDK named pipe: handshake, listing, memory peek, quiet session, first goal and save-load/Casual markers passed.
+- Startup: managed first/repeat, wrong ROM, missing/relative data and standalone checks passed.
+- ROM-free Windows installer: missing/wrong ROM rejection, verified import, custom folder, update preservation, game startup and uninstall retention passed. Silent invalid input exits without waiting for a dialog.
+- Signed Android ARM64: version 1.3.0/code 9, existing certificate/package, no debug or broad storage permissions, ROM exclusion, SaveDoor/session forwarding and APK/ELF 16 KB alignment passed. SDL audio library remains byte-identical to accepted Update 4.
 
-Android: JVM tests compile production SaveArchive/RomProvisioner and exercise export/import round trips, automatic prior-save backup, nonconflicting merge, hash and ROM identity checks, path/duplicate/size rejection, invalid destination, failed partial-write rollback and staging cleanup. Release APK verification checks signatures against the existing certificate, package ID, version code, ARM64 ABI, no debug/storage/network permissions, ZIP integrity, ROM presence/absence, expected ROM hash and native ELF/APK 16 KB alignment. Native libraries are byte-identical to Update 4. Android file-picker UI, rotation during picker operations and restore on a physical device remain untested. The user's previously accepted audio/control behavior predates this launcher-only change.
-
-No complete match/season or all-mode qualification is claimed. Keep independent external backups. Windows migration protects files individually; Android restoration attempts transactional rollback on write failure. Disk/device failure can still require external recovery.
+Hosted-set review/activation, production account unlocks, physical Android testing and unassisted full-campaign qualification remain outstanding. Prior migration and JVM archive tests are historical checks, not newly repeated in this release. No ROM, private snapshots, RAM dumps or signing material are distributed.

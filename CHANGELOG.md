@@ -1,3 +1,11 @@
+## 1.3.0 — Eleven original Recomp Achievements
+
+- Complete the eleven discussed challenges: first goal/win/shutout, individual hat trick, official power-play/short-handed goals, penalty-free win and four playoff series milestones through the Cup.
+- Validate official goal records and actual guest series-won counters; support both team sides and both playoff formats.
+- Preserve Casual classification for scripts/mods/state loads, and prevent inherited results or unfinished series from unlocking milestones.
+- Ship a ROM-free Windows portable ZIP, Windows installer and signed Android ARM64 code 9 APK, with English setup documentation, set JSON and checksums.
+- Hosted online activation remains subject to RecompLauncher review; no RetroAchievements account integration is enabled.
+
 ## 1.2.1 — Recomp Achievements foundation
 
 - Add three original exhibition-vs-CPU achievements: first goal, first full-match win and shutout win.

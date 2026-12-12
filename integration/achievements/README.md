@@ -1,46 +1,53 @@
-# NHL 98: first three Recomp Achievements
+# NHL 98 SNES PC-Port by edremix — Recomp Achievements 1.3.0
 
-Status: implemented and locally tested, **not yet activated as a hosted launcher set**. This is a new, original events set; no NHL '94 RetroAchievements rules, text or artwork are copied. The separate RetroAchievements service is disabled.
+Eleven original achievements for human-controlled teams against the CPU in exhibition and playoff matches. This is an original NHL 98 events set, inspired by hockey challenges rather than copied RetroAchievements rules, descriptions or art. The separate RetroAchievements login/service is disabled.
 
-## Scope and set
+| ID | Achievement | Requirement | Points |
+| --- | --- | --- | --- |
+| 1 | Light the Lamp | Score a new goal with your human-controlled team in an exhibition or playoff match against the CPU. | 5 |
+| 2 | Final Horn, First Victory | Win an exhibition or playoff match against the CPU, playing from the opening face-off through the final result without loading a save state. | 10 |
+| 3 | Keep the Net Clean | Win an exhibition or playoff match against the CPU without conceding a goal, playing the whole match without loading a save state. | 10 |
+| 4 | Hat Collection | Score a third goal with the same player in one exhibition or playoff match against the CPU. | 10 |
+| 5 | Extra Skater, Extra Goal | Score on a power play with penalties enabled against the CPU. | 10 |
+| 6 | Outnumbered, Not Outscored | Score short-handed with penalties enabled against the CPU. | 10 |
+| 7 | Discipline Wins | Win a complete match against the CPU without a penalty, keeping penalties enabled throughout. | 10 |
+| 8 | Opening Round Secured | Clinch the first playoff series with a full-match win against the CPU. | 10 |
+| 9 | Through to the Conference Final | Clinch the second playoff series with a full-match win against the CPU. | 25 |
+| 10 | A Place in the Final | Clinch the third playoff series with a full-match win against the CPU. | 25 |
+| 11 | Lift the Stanley Cup | Clinch the championship series with a full-match win against the CPU. | 50 |
 
-The three events are `nhl98_first_goal`, `nhl98_first_win`, `nhl98_shutout_win`. See nhl98-achievements.json for stable numeric IDs, original titles, points and descriptions. Only exhibition matches with human players on one team and the CPU on the other qualify. Both home and away sides work; human-vs-human, CPU demonstrations, skills/shootouts and other modes are excluded. Normal NHL teams only. A single exhibition win is not marked `type: win`: it must not claim the entire game Beaten.
+Both human team sides and cooperative players on the same side are supported. Human-vs-human games, CPU demonstrations, regular-season simulations, practice, skills and shootouts are excluded. Normal NHL teams only. Power-play, short-handed and penalty-free awards require penalties enabled. The penalty-free award also requires no penalties or penalty minutes and no disabling of penalties at any point in the full match.
 
-New goals are observed score increments, not an already-positive score. Wins require observation from a clean opening (period 0, 0:0, initial clock), through each regulation period, into the final result. An ordinary lead, pause, intermission, loss or draw does not qualify. A conceded goal prevents a shutout. Seat changes, implausible score jumps and skipped periods invalidate full-match credit. Repeated result frames do not repeat an event. A rematch can qualify again.
+Wins require a clean opening (0:0, period 0, initial clock), all regulation transitions and a completed winning result. Loading a winning result does not award anything. A loaded mid-match snapshot cannot inherit a full-match win. A subsequent genuinely new goal can still count Casual. Switching teams/seats, skipped periods and implausible score changes disqualify full-match credit.
 
-State loads reset the observer, call rl_ach_save_loaded and mark the session Casual. Loading a winning result cannot unlock anything. Joining a match in progress permits a later newly scored goal but cannot inherit its win. Run-ahead/rollback restores are excluded from player-load notifications. Input scripts and enabled mods mark unlocks Casual. This is not a security certification against arbitrary debugger/memory tampering.
+The hat trick uses the scorer's individual goal count, not the team total. Goal strength comes from a new official goal record, checked for stable contents after the scoreboard changes. A playoff award requires both a fully observed human win in a possible clinching game and an actual increase in that team's series-won counter. Winning an ordinary game in an unfinished best-of-seven series is insufficient. Supported formats are single-game and best-of-seven playoff series. Saving/closing between matches is allowed; loading an in-progress match disqualifies its full-match credit.
 
-## Build from the existing 1.2.0 integration
+The championship achievement has type `win`, so a reviewed hosted set can mark the game Beaten when the Cup is earned. Mastered requires all eleven. Ordinary saves are not changed; RecompLauncher owns account awards and persistence. Save-state loads, scripts and enabled mods are reported as Casual. Arbitrary external memory tampering is not security-certified.
 
-Apply the matching `recomp-achievements-windows.patch` or `recomp-achievements-android.patch` at the corresponding full source root, using `git apply --check --ignore-space-change` first and then `git apply --ignore-space-change`. Copy the four nhl98_achievement_state/nhl98_achievements .c/.h files into src. Windows also needs nhl98_achievements_test.c in src. No shared engine changes or generated ROM code are part of these patches.
+**Online awards require RecompLauncher hosted-set approval and activation.** The library, set and tested binaries are ready; publishing a GitHub release does not activate account awards by itself. Physical Android and production account/launcher unlocks remain untested.
 
-Install the official SDK as third_party/recomp-achievements, pinned to commit **3b95f14d195a56e24cc12608d52b408398bd561a** of https://github.com/elripalda/RecompAchievements. Keep its LICENSE and third-party notices. Build NHL98Recomp normally (plus target nhl98_achievements_test for tests); Android uses the existing signed `-PbundleRom=false` build. Android is version 1.2.1/code 8, same package/signing certificate, with INTERNET solely for the SDK's localhost channel. LauncherActivity forwards RL_SESSION to GameActivity; SDL supplies it to the native SDK. Gameplay/render/audio core choices stay unchanged.
+## Play and test
 
-## Local test mode
+Use the ROM-free Windows portable ZIP with RecompLauncher, or the installer for standalone Windows play. Android keeps package io.edremix.nhl98 and the existing signing identity; version 1.3.0/code 9 updates in place. Its INTERNET permission enables the SDK localhost channel, and LauncherActivity forwards RL_SESSION to the SDL activity. No game-side account/server requests are enabled.
 
-Set RL_ACH_TEST to the absolute path of nhl98-achievements.json and RL_ACH_TEST_LOG to a chosen writable log file before starting the game outside RecompLauncher. The SDK logs each event and its title. These are local test messages, not awards on an online account. Neither ROMs nor snapshots are included.
+For offline SDK testing, set RL_ACH_TEST to the absolute path of achievements/nhl98-achievements.json and RL_ACH_TEST_LOG to a writable log path, then start outside RecompLauncher. This writes test events, not online account awards. Official SDK: https://github.com/elripalda/RecompAchievements, pinned commit 3b95f14d195a56e24cc12608d52b408398bd561a.
 
-Run nhl98_achievements_test.exe for the observer regression cases. Run tests/achievements_engine_smoke.py with --exe, --rom and a new --work directory for the scripted full-engine integration fixture. Optional arguments are private 128-KB WRAM captures: loading or attaching to each must emit nothing. tests/achievements_pipe_smoke.py exercises the actual Windows game's named-pipe channel; it requires your ROM and a private 0:0 mid-match snapshot with P1 on the away team. That fixture changes one score using the existing script harness and verifies Casual markers. Never connect that test to a real ranked session.
+Validation covers observer regressions and captured states, actual-engine controlled goal records and all four guest playoff-clinch transitions, SDK Windows pipe messages, the existing standalone/managed startup checks, and signed ROM-free Android package/signature/16-KB alignment checks. Controlled engine fixtures deliberately set scores, goal metadata, clock and initial playoff progress; they are marked Casual and are not an unassisted campaign playthrough.
 
-## Memory-map evidence (USA CRC32 03cad2d2)
+## Maintainer build
 
-Offsets below are zero-based, little-endian 16-bit WRAM offsets, not ROM addresses.
+Apply the matching recomp-achievements-windows.patch or recomp-achievements-android.patch at the corresponding full source root **after the existing 1.2.0 RecompLauncher integration**. Use git apply --check --ignore-space-change first, then git apply --ignore-space-change. Copy the four nhl98_achievement_state/nhl98_achievements .c/.h files into src. Windows also needs nhl98_achievements_test.c. These patches are cumulative through 1.3.0; do not apply the obsolete 1.2.1 patch first. No generated ROM-derived source is uploaded.
 
-| Offset | Meaning / validation |
-| --- | --- |
-| 0x1870 | Match-context selector, 11 during the tested exhibition path |
-| 0x187f | Game mode, 0 exhibition; other modes excluded |
-| 0x12ce / 0x12d0 | Home / away goals; controlled probe confirmed 0x12ce is the right-hand scoreboard team, 0x12d0 the left |
-| 0x17f0 / 0x17f2 | Home / away team IDs |
-| 0x17dc .. 0x17e4 | Five controller assignments: 1 home, 2 away, 0 unassigned, 3 CPU; cross-checked against the controller-selection route and guest human-count logic |
-| 0x1128 | Period: 0/1/2 regulation, 3 overtime, 4 completed result |
-| 0x112a / 0x17da | Seconds remaining / initial period duration |
-| 0x10ce bit 0x40 | End-of-match processing flag, checked alongside completed period and score |
+Install the pinned official SDK as third_party/recomp-achievements, preserving LICENSE and third-party notices. Build NHL98Recomp and nhl98_achievements_test normally. Android uses the existing signed -PbundleRom=false build. No shared engine gameplay, rendering or audio code is changed.
 
-Read-only inspection of the user's ROM confirmed the goal-counter update and the period/result transition. Controlled full-engine runs confirmed 0 -> 1 -> 2 -> 4 and the scoreboard mapping. No ROM bytes/disassembly or raw WRAM/snapshot fixtures are distributed in this repository.
+Run the observer executable for deterministic positive/negative checks. Optional arguments are private WRAM captures; attaching to those must unlock nothing. The Windows pipe smoke test requires your ROM and a private 0:0 mid-match snapshot with P1 away. The full-set engine test additionally requires the private marked Sharks-vs-Canucks playoff controller-menu fixture and its matching WRAM/SRAM dumps, all produced using the player's own ROM. No copyrighted fixtures are shipped.
 
-## Publication handoff
+## Verified USA memory map (CRC32 03cad2d2)
 
-The SDK hello/list/quiet/peek/event/save_loaded/casual channel was tested locally against a named-pipe test peer, not the production launcher. To activate online awards, claim the project at https://recomplauncher.com/dev, confirm the catalog game ID (`nhl98-snes-pc-port` is the current integration ID), and submit nhl98-achievements.json for the hosted set. Have RecompLauncher review the set and the tested binary versions. Do not claim online activation, cross-platform achievement sync, leaderboard or Beaten status before that review. The SDK's hello ID is advisory; the hosted list's ID must match the catalog.
+All WRAM words are little endian, offsets in a 128-KB buffer. Home goals 0x12ce, away goals 0x12d0 (opposite the displayed left/right ordering); teams 0x17f0/0x17f2; controller assignments 0x17dc..0x17e4 (1 home, 2 away, 3 CPU, 0 unassigned). Game mode 0x187f: 0 exhibition, 3 playoffs. Context 0x1870 is 11 for exhibition, 3 for playoff play. Period 0x1128: 0/1/2 regulation, 3 overtime, 4 completed. Clock 0x112a, initial duration 0x17da, result flag 0x10ce bit 0x40. Penalties enabled 0x1887 == 1, verified by toggling the actual Game Options control. Penalty counts 0x128a+2*side, minutes 0x128e+2*side.
 
-Physical Android, production launcher/account unlocks and controller-only achievement UI remain untested. Windows engine integration tests deliberately manipulate score/time using scripts and are marked Casual: they verify event wiring and game-state boundaries, not an unassisted full-match playthrough.
+Goal-record byte length 0x20e8, six-byte records at 0x20ea: timestamp (2 bytes), strength/side byte, scorer, assist 1, assist 2. Strength is 2 + scoring-side player advantage; bit 7 is away. Player goals are bytes at 0x1436 + 26*side + player index. The observer waits for stable complete records and valid distinct scorer/assist IDs; it never infers power plays from offside/icing counters.
+
+The active save slot is WRAM 0x2024. SRAM bank 30:6000 maps to offset 0, bank 31:6000 to offset 0x2000. Per-slot playoff team IDs are 16 bytes at 0x1bbd; series-won counters at 0x1e8d. The guest updates a team's counter only when its series ends. The 16-team fingerprint and slot are retained while result processing temporarily changes game context. Best-of-seven is selected by the game's global SRAM 0x3ec7 option: when enabled, the active match record (bank 7F pointer at WRAM 0x2bf0) supplies its series index at +0x38, selecting SRAM 0x1e7e+index, with home wins in the low nibble and away wins in the high nibble. A human with three wins can clinch; earlier game wins cannot arm a series award. Counter jumps, invalid/changed brackets and imported result states do not qualify.
+
+Only offsets, descriptions and original integration code are published. No original ROM bytes, disassembly, RAM or snapshots are distributed. To activate online awards, claim the project at https://recomplauncher.com/dev, confirm the catalog game ID (current integration ID nhl98-snes-pc-port), then submit nhl98-achievements.json for review. Hosted set IDs must match the catalog; the SDK hello ID is advisory.

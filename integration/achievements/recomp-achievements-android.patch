@@ -6,8 +6,8 @@
    targetSdk 34
 -  versionCode 7
 -  versionName '1.2.0'
-+  versionCode 8
-+  versionName '1.2.1'
++  versionCode 9
++  versionName '1.3.0'
    externalNativeBuild { cmake {
     arguments '-DANDROID_STL=c++_static', '-DSDL3_SOURCE_DIR='+sdl3,
      '-DSNESRECOMP_FRAME_IMPL=LLE','-DSNESRECOMP_APU_TIME_IMPL=LLE',
@@ -25,7 +25,7 @@
  # NHL 98 SNES PC-Port by edremix
  
 -Android Installation and Setup - Release 1.2.0
-+Android Installation and Setup - Release 1.2.1
++Android Installation and Setup - Release 1.3.0
  
  ## Install or update
  
@@ -43,18 +43,24 @@
  
  ## Import saved games
  
-@@ -28,6 +28,10 @@
+@@ -24,10 +24,14 @@
+ 
+ ## Audio and troubleshooting
+ 
+-Stable is the recommended existing audio profile; Balanced uses a smaller buffer. The accepted Update 4 native game/audio libraries and touch controls are unchanged. If a transition develops audio problems, return to the launcher and use Audio diagnostics, then Copy to inspect or share local counters. Nothing is uploaded automatically.
++Stable is the recommended existing audio profile; Balanced uses a smaller buffer. Gameplay, rendering, accepted Update 4 audio behavior and touch controls are retained; the native library now also includes the achievement observer. If a transition develops audio problems, return to the launcher and use Audio diagnostics, then Copy to inspect or share local counters. Nothing is uploaded automatically.
  
  ## Version and checks
  
 -Release 1.2.0, Android version code 7, keeps the existing app identity and signing certificate. Save archive round trips, invalid archive rejection and failed-write rollback are tested on the JVM. Release signatures, manifests, ROM inclusion and native-library equality/alignment are checked. The new Android file-picker flow has not been tested on a physical phone. Full-match testing remains with the user. This is an unofficial SNESRecomp hybrid.
-+Release 1.2.1, Android version code 8, keeps the existing app identity and signing certificate. Save archive round trips, invalid archive rejection and failed-write rollback are tested on the JVM. Release signatures, manifests, ROM inclusion and 16-KB native-library alignment is checked; the SDL library remains unchanged. The new Android file-picker flow has not been tested on a physical phone. Full-match testing remains with the user. This is an unofficial SNESRecomp hybrid.
++Release 1.3.0, Android version code 9, keeps the existing app identity and signing certificate. Save archive round trips, invalid archive rejection and failed-write rollback are tested on the JVM. Release signatures, manifests, ROM inclusion and 16-KB native-library alignment is checked; the SDL library remains unchanged. The new Android file-picker flow has not been tested on a physical phone. Full-match testing remains with the user. This is an unofficial SNESRecomp hybrid.
  
- RecompLauncher saves: the upstream save door allows only the officially signed RecompLauncher app to back up/restore the app save folders while the game is closed. ROM and settings folders are not exposed. Windows/Android save sharing is not declared. No new storage or network permission is requested. Physical-device launcher and cloud-save checks remain outstanding.
+-RecompLauncher saves: the upstream save door allows only the officially signed RecompLauncher app to back up/restore the app save folders while the game is closed. ROM and settings folders are not exposed. Windows/Android save sharing is not declared. No new storage or network permission is requested. Physical-device launcher and cloud-save checks remain outstanding.
++RecompLauncher saves: the upstream save door allows only the officially signed RecompLauncher app to back up/restore the app save folders while the game is closed. ROM and settings folders are not exposed. Windows/Android save sharing is not declared. The save door needs no broad storage permission; the achievement SDK uses the INTERNET permission for its localhost channel. Physical-device launcher and cloud-save checks remain outstanding.
 +
 +## Recomp Achievements
 +
-+Three original exhibition-versus-CPU achievements are implemented: first new goal, first full-match win and full-match shutout win. Human-versus-human and other modes are excluded. Loading a result does not award a win. Save-state, script and mod sessions are marked Casual. Online awards require hosted-set review and activation by RecompLauncher; local integration alone does not activate account awards. Physical-device achievement testing remains outstanding.
++Eleven original achievements cover exhibition and playoff matches against the CPU: first goal, first win, shutout win, hat trick, power-play goal, short-handed goal, penalty-free win and four playoff series milestones through the Stanley Cup. Power-play, short-handed and penalty-free awards require penalties enabled. A playoff milestone requires the guest game to confirm a series clinch; one win alone is insufficient. Human-versus-human, season simulations, shootouts and skills modes are excluded. Loading a result does not award a win. Save-state, script and mod sessions are marked Casual. Online awards require hosted-set review and activation by RecompLauncher; local integration alone does not activate account awards. Physical-device achievement testing remains outstanding.
 --- a/android/app/src/main/java/io/edremix/nhl98/LauncherActivity.java
 +++ b/android/app/src/main/java/io/edremix/nhl98/LauncherActivity.java
 @@ -22,7 +22,7 @@
@@ -62,7 +68,7 @@
          ScrollView scroll=new ScrollView(this);scroll.addView(box);setContentView(scroll);
          TextView title=new TextView(this);title.setText("NHL 98 SNES PC-Port by edremix");title.setTextSize(26);box.addView(title);
 -        TextView subtitle=new TextView(this);subtitle.setText(BuildConfig.BUNDLED_ROM ? "Android ARM64 - 1.2.0\nOriginal graphics / 4:3\n\nThe original NHL 98 (USA) ROM is included. The app verifies and prepares it automatically." : "Android ARM64 - 1.2.0\nOriginal graphics / 4:3\n\nSelect your original NHL 98 (USA) ROM to import a verified copy.");box.addView(subtitle);
-+        TextView subtitle=new TextView(this);subtitle.setText(BuildConfig.BUNDLED_ROM ? "Android ARM64 - 1.2.1\nOriginal graphics / 4:3\n\nThe original NHL 98 (USA) ROM is included. The app verifies and prepares it automatically." : "Android ARM64 - 1.2.1\nOriginal graphics / 4:3\n\nSelect your original NHL 98 (USA) ROM to import a verified copy.");box.addView(subtitle);
++        TextView subtitle=new TextView(this);subtitle.setText(BuildConfig.BUNDLED_ROM ? "Android ARM64 - 1.3.0\nOriginal graphics / 4:3\n\nThe original NHL 98 (USA) ROM is included. The app verifies and prepares it automatically." : "Android ARM64 - 1.3.0\nOriginal graphics / 4:3\n\nSelect your original NHL 98 (USA) ROM to import a verified copy.");box.addView(subtitle);
          status=new TextView(this);status.setPadding(0,pad,0,pad);box.addView(status);
          choose=new Button(this);choose.setText("Select NHL 98 ROM");choose.setOnClickListener(v->{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("*/*");startActivityForResult(i,PICK_ROM);});box.addView(choose);
          TextView displayLabel=new TextView(this);displayLabel.setText("Display format");box.addView(displayLabel);
@@ -82,7 +88,7 @@
  target_include_directories(main PRIVATE ${SNESRECOMP_RUNNER_INCLUDE_DIRS} ${SNESRECOMP_ROOT}/runner/src/desktop ${CMAKE_CURRENT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR}/recomp)
  target_link_libraries(main PRIVATE ${SNESRECOMP_RUNNER_LIBRARIES})
 -target_compile_definitions(main PRIVATE SNES_GAME_VERSION="1.0.0-android.4" "SNES_GAME_TITLE=\"NHL 98 by edremix\"")
-+target_compile_definitions(main PRIVATE SNES_GAME_VERSION="1.2.1" "SNES_GAME_TITLE=\"NHL 98 by edremix\"")
++target_compile_definitions(main PRIVATE SNES_GAME_VERSION="1.3.0" "SNES_GAME_TITLE=\"NHL 98 by edremix\"")
  snesrecomp_target_sdl(main)
  snesrecomp_target_desktop_host(main)
 +
