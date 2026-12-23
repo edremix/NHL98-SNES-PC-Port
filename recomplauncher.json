@@ -55,7 +55,7 @@
         "Graphics/NewRenderer": "0",
         "Graphics/WindowSize": "1024x768",
         "Graphics/WindowScale": "3",
-        "Graphics/Fullscreen": "0",
+        "Graphics/Fullscreen": "1",
         "Graphics/Widescreen": "0",
         "Graphics/IgnoreAspectRatio": "0",
         "Graphics/DisplayAspect": "4:3",
@@ -113,7 +113,7 @@
         }
       ],
       "defaults": {
-        "Graphics/Fullscreen": "0"
+        "Graphics/Fullscreen": "1"
       }
     },
     {
@@ -174,7 +174,7 @@
         "Graphics/WindowSize": "1024x768"
       },
       "when": {
-        "Graphics/Fullscreen": "0"
+        "Graphics/Fullscreen": "1"
       }
     },
     {

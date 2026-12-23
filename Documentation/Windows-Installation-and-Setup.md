@@ -1,31 +1,9 @@
-# NHL 98 SNES PC-Port by edremix
+# NHL 98 SNES PC-Port by edremix — Windows 1.3.1
 
-Windows Installation and Setup - Release 1.3.0
+Run the ROM-free installer and choose a destination. Select your original NHL 98 (USA) ROM when prompted. The installer verifies and copies it locally. Existing saves and settings are kept during an in-place update.
 
-## Installation
+The game now starts in borderless desktop fullscreen with the original 4:3 image proportions and unfiltered pixels. RecompLauncher Window and Picture shape choices are stored in the game config and applied at the next launch. Window size is available when windowed; fullscreen follows the desktop display resolution. Fill stretches the image across the display.
 
-Use Windows x64. Run Setup-Without-ROM and select your original NHL 98 (USA) SNES ROM during installation. The installer checks its exact SHA-256. Patched or different regional ROMs are rejected.
+If updating from 1.3.0, install the new Windows build. RecompLauncher-managed settings are read from its game data folder; reselect Window and Picture shape once if they do not carry over. Android remains version 1.3.0/code 9.
 
-## Choose your folder
-
-The destination page is always shown. Click Browse to change the installation folder. A registered previous installation supplies the default location. Install in a writable folder. Launch NHL 98 from its shortcut after installation.
-
-## Updates and saved games
-
-For an update in the same folder, saves and existing configuration are retained. Before changing folders, close the game and keep a separate copy of the old saves folder. On Import existing saved games, enable import and select the previous installation or its saves folder. The old source folder is kept unchanged.
-
-## Resolve conflicts
-
-Keep installed saves is the default: conflicting incoming files are retained under Migration-Backups/not-imported. Use imported saves replaces matching names after backing up installed files under Migration-Backups/previous. New and nonconflicting save files are copied. Identical files are skipped. A migration-report.txt records the result. Migration protects each file; it is not a transaction across the complete save set.
-
-## Setup and display
-
-The original graphics remain unfiltered. Use the supplied Display presets for the desired resolution, up to 5120 x 1440. Wider filled modes stretch the original image; they do not reveal additional playing field. Existing settings are retained during an in-place update. Moving saves does not copy old configuration or ROM files.
-
-## Backup and uninstall
-
-Close the game before copying saves. Back up the saves folder and Migration-Backups to another location. Uninstall retains these files and the integrated ROM; keep your own external backup before removing folders manually.
-
-## Version and checks
-
-Release 1.3.0 includes eleven original RecompAchievements events and the official SDK. ROM rejection/import, custom-folder installation, update preservation, game startup and uninstall data retention passed. Earlier migration conflict tests remain documented in release history. Online account awards need hosted-set approval. This is an unofficial SNESRecomp hybrid.
+No ROM is included in either Windows download. Online achievement awards still depend on hosted-set review. See RecompAchievements.md for scope and checks.

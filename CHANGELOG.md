@@ -1,3 +1,10 @@
+## 1.3.1 — Windows display settings
+
+- Default Windows launch uses borderless desktop fullscreen.
+- Preserve the RecompLauncher Fill/aspect and window-size choices when the host writes config.ini.
+- Keep original unfiltered SNES pixels and 4:3 as the default picture shape.
+- Android remains 1.3.0/code 9; no Android binary change.
+
 ## 1.3.0 — Eleven original Recomp Achievements
 
 - Complete the eleven discussed challenges: first goal/win/shutout, individual hat trick, official power-play/short-handed goals, penalty-free win and four playoff series milestones through the Cup.
