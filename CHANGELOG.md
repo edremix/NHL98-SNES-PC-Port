@@ -1,3 +1,8 @@
+## 1.3.2 — Windows RecompLauncher display settings
+
+- Fix display settings in RecompLauncher and default to borderless desktop fullscreen even when no per-game configuration exists yet.
+- Original 4:3 unfiltered pixels are the default; Fill stretches the image. Android remains 1.3.0/code 9. Interactive launcher verification remains pending.
+
 ## 1.3.1 — Windows display settings
 
 - Default Windows launch uses borderless desktop fullscreen.
