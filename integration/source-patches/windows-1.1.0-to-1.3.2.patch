@@ -489,7 +489,7 @@ index 636eefd..ff24f82 100644
 +    .after_run_frame = AchievementFrame,
      .display_name        = "NHL 98",
 -    .window_title        = "NHL 98 - Release 1.0",
-+    .window_title        = "NHL 98 - Release 1.3.1",
++    .window_title        = "NHL 98 - Release 1.3.2",
      .region              = SNESRECOMP_ROM_REGION,
      .rom_file            = SNESRECOMP_ROM_FILE,
      .expected_sha256_hex = SNESRECOMP_ROM_EXPECTED_SHA256,
@@ -827,8 +827,8 @@ index 8253789..aed796f 100644
  1 VERSIONINFO
 -FILEVERSION 1,0,2,0
 -PRODUCTVERSION 1,0,2,0
-+FILEVERSION 1,3,0,0
-+PRODUCTVERSION 1,3,0,0
++FILEVERSION 1,3,2,0
++PRODUCTVERSION 1,3,2,0
  FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
  FILEFLAGS 0
  FILEOS VOS_NT_WINDOWS32
@@ -838,11 +838,12 @@ index 8253789..aed796f 100644
    BEGIN
 -   VALUE "FileDescription", "NHL 98 - Release 1.0\0"
 -   VALUE "FileVersion", "1.0.2\0"
-+   VALUE "FileDescription", "NHL 98 - Release 1.3.1\0"
-+   VALUE "FileVersion", "1.3.1\0"
++   VALUE "FileDescription", "NHL 98 - Release 1.3.2\0"
++   VALUE "FileVersion", "1.3.2\0"
     VALUE "ProductName", "NHL 98 Windows Runtime\0"
 -   VALUE "ProductVersion", "1.0.2\0"
-+   VALUE "ProductVersion", "1.3.1\0"
++   VALUE "ProductVersion", "1.3.2\0"
     VALUE "OriginalFilename", "NHL98Recomp.exe\0"
     VALUE "Comments", "Unofficial ROM-based hybrid build; original ROM required.\0"
    END
+
