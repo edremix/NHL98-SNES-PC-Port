@@ -1,0 +1,639 @@
+diff --git a/host/snesrecomp_codegen_host.c b/host/snesrecomp_codegen_host.c
+index 13040e47..ca4a1464 100644
+--- a/host/snesrecomp_codegen_host.c
++++ b/host/snesrecomp_codegen_host.c
+@@ -16,6 +16,11 @@
+ #include <stdlib.h>
+ #include <string.h>
+ 
++static int managed_by_recomplauncher(void) {
++    const char *value = getenv("RECOMPLAUNCHER");
++    return value && strcmp(value, "1") == 0;
++}
++
+ #if defined(_WIN32)
+ #  include <windows.h>
+ #else
+@@ -749,6 +754,10 @@ static int host_toolchain_is_ready(void) {
+ static int host_ensure_toolchain_with_progress(
+     int download, const char* zip_path, char* err_msg, size_t err_cap,
+     RecompLauncherCPrepareProgressFn on_progress, void* progress_ctx) {
++    if (managed_by_recomplauncher()) {
++        snprintf(err_msg, err_cap, "RecompLauncher keeps this up to date.");
++        return 0;
++    }
+     char why[256];
+     const int force = (download == 2);
+     if (!force && resolve_tools(why, sizeof(why)))
+@@ -814,6 +823,7 @@ static int version_cmp(const char* a, const char* b) {
+ 
+ static int host_toolchain_update_available(char* local_ver, size_t local_cap,
+                                            char* remote_ver, size_t remote_cap) {
++    if (managed_by_recomplauncher()) return 0;
+     local_ver[0] = '\0';
+     remote_ver[0] = '\0';
+     activate_toolchain();
+@@ -1443,6 +1453,10 @@ static int host_rebuild_game(const char* rom_path, char* out_exe_path,
+                              size_t out_cap, char* err_msg, size_t err_cap,
+                              RecompLauncherCPrepareProgressFn on_progress,
+                              void* progress_ctx) {
++    if (managed_by_recomplauncher()) {
++        snprintf(err_msg, err_cap, "RecompLauncher keeps this up to date.");
++        return 0;
++    }
+     (void)rom_path;
+     g_relaunch_is_helper = 0;
+     if (!g_ready || !g_build_dir[0]) {
+@@ -1655,6 +1669,7 @@ static void handoff_to_rebuilt_or_return(void) {
+ #endif /* SNESRECOMP_SETUP_HOST */
+ 
+ void snesrecomp_codegen_host_relaunch_or_exit(const char* rom_path) {
++    if (managed_by_recomplauncher()) return;
+     char exe[512];
+     if (!recomp_launcher_relaunch_exe(exe, sizeof(exe)) || !exe[0]) {
+         fprintf(stderr, "snesrecomp-codegen: relaunch requested but no path\n");
+@@ -1732,6 +1747,7 @@ void snesrecomp_codegen_host_autowire(RecompLauncherCGameInfo* gi,
+ 
+ void snesrecomp_codegen_host_apply(RecompLauncherCGameInfo* gi,
+                                    const SnesrecompCodegenHostConfig* cfg) {
++    if (managed_by_recomplauncher()) return;
+     if (!gi || !cfg || !cfg->cmake_target || !cfg->exe_basename)
+         return;
+ 
+diff --git a/runner/src/beam_frame_driver.c b/runner/src/beam_frame_driver.c
+index 6ba9c48e..1267553a 100644
+--- a/runner/src/beam_frame_driver.c
++++ b/runner/src/beam_frame_driver.c
+@@ -40,6 +40,11 @@ static uint32_t s_resume_pc;
+ 
+ /* The CPU executed WAI and is halted until an interrupt line asserts. */
+ static bool s_wai_halted;
++static bool s_live_hdma;
++
++void snes_beam_frame_driver_set_live_hdma(bool enabled) {
++  s_live_hdma = enabled;
++}
+ 
+ static uint32_t read_vector(uint32_t addr) {
+   /* Through the guest bus, so a mapper or coprocessor window resolves the
+@@ -141,7 +146,7 @@ void snes_beam_frame_driver_run_frame(void) {
+   }
+   /* The render walk owns HDMA (see draw) and the CPU half owns the H/V
+    * comparator. Re-asserted per frame: a save-state load restores Snes. */
+-  snes_set_hdma_beam_enabled(g_snes, false);
++  snes_set_hdma_beam_enabled(g_snes, s_live_hdma);
+   snes_set_raster_irq_beam_enabled(true);
+   ppu_rasterBegin(g_ppu);
+ 
+@@ -243,24 +248,24 @@ void snes_beam_frame_driver_draw_ppu_frame_observed(
+   /* The field's register state as of its start, then each line's journal
+    * entries and HDMA in beam order. HDMA here is the real unit (dma.c), so
+    * the beam must not also step it from inside guest register writes. */
+-  snes_set_hdma_beam_enabled(g_snes, false);
++  snes_set_hdma_beam_enabled(g_snes, s_live_hdma);
+   ppu_rasterRenderBegin(g_ppu);
+-  dma_initHdma(g_snes->dma);
++  if (!s_live_hdma) dma_initHdma(g_snes->dma);
+   /* H-blank on V=0 performs and consumes the first transfer before visible
+    * line 1. A preview leaves the address/count behind and repeats that slot. */
+-  dma_doHdma(g_snes->dma);
++  if (!s_live_hdma) dma_doHdma(g_snes->dma);
+   for (line = 1; line <= 224; line++) {
+     uint8_t hdmaen;
+     /* A split is written in H-blank after its line is drawn, so the previous
+      * line's entries take effect on this one. */
+     ppu_rasterApplyLine(g_ppu, line - 1);
+-    if (ppu_rasterTakeHdmaen(&hdmaen))
++    if (ppu_rasterTakeHdmaen(&hdmaen) && !s_live_hdma)
+       dma_startDma(g_snes->dma, hdmaen, true);
+     ppu_runLine(g_ppu, line);
+     if (observer)
+       observer(g_ppu, (unsigned)line, context);
+     /* HDMA runs in the H-blank after this line; it lands on the next. */
+-    dma_doHdma(g_snes->dma);
++    if (!s_live_hdma) dma_doHdma(g_snes->dma);
+   }
+   ppu_rasterRenderEnd(g_ppu);
+ }
+diff --git a/runner/src/beam_frame_driver.h b/runner/src/beam_frame_driver.h
+index 6a432d81..6d6ce388 100644
+--- a/runner/src/beam_frame_driver.h
++++ b/runner/src/beam_frame_driver.h
+@@ -20,6 +20,11 @@
+ 
+ void snes_beam_frame_driver_run_frame(void);
+ void snes_beam_frame_driver_draw_ppu_frame(void);
++/* Host policy, not guest state. Stream HDMA on the live beam for cartridges
++ * that use H-blank transfers for non-display side effects (e.g. APU ports).
++ * The raster journal replays the resulting display writes without running
++ * the transfers again. Default false preserves existing host behavior. */
++void snes_beam_frame_driver_set_live_hdma(bool enabled);
+ /* Observe the display state that actually produced each visible line, after
+  * raster journal writes and before H-blank HDMA. The PPU is read-only and the
+  * callback must not advance the machine or change guest memory/registers.
+diff --git a/runner/src/desktop/config.h b/runner/src/desktop/config.h
+index a8d8b291..78f3f18b 100644
+--- a/runner/src/desktop/config.h
++++ b/runner/src/desktop/config.h
+@@ -96,6 +96,7 @@ typedef struct Config {
+   uint8 window_scale;
+   bool enable_audio;
+   bool linear_filtering;
++  uint8 pixel_filter; /* 0: original, 3: palette-preserving Scale3x (SDL) */
+   SnesHdSettings mode7; /* Local presentation; defaults to GPU 8x. */
+   uint8 output_method;
+   uint16 audio_freq;
+diff --git a/runner/src/desktop/host_main.c b/runner/src/desktop/host_main.c
+index 0593dbfd..5cbad14e 100644
+--- a/runner/src/desktop/host_main.c
++++ b/runner/src/desktop/host_main.c
+@@ -204,7 +204,7 @@ static uint8_t g_my_pixels[kPpuBufWidth * 4 * 240];
+ extern uint8_t g_ram[0x20000];
+ 
+ enum {
+-  kDefaultFullscreen = 0,
++  kDefaultFullscreen = 1,
+   kMaxWindowScale = 10,
+   kDefaultFreq = 44100,
+   kDefaultChannels = 2,
+@@ -2397,11 +2397,16 @@ static void SetAudioPaused(bool paused) {
+ }
+ 
+ /* ── SDL_Renderer presenter ───────────────────────────────────────────────── */
++#include "pixel_scale.h"
+ 
+ static SDL_Renderer *g_renderer;
+ static SDL_Texture *g_texture;
+ static SDL_Rect g_sdl_renderer_rect;
+ static SDL_Rect g_sdl_present_rect;
++static uint32_t *g_sdl_scale_input;
++static size_t g_sdl_scale_capacity;
++static uint8_t *g_sdl_locked_pixels;
++static int g_sdl_locked_pitch,g_sdl_native_w,g_sdl_native_h,g_sdl_pixel_scale;
+ 
+ static bool SdlRenderer_Init(SDL_Window *window) {
+   (void)window;
+@@ -2443,6 +2448,7 @@ static bool SdlRenderer_Init(SDL_Window *window) {
+ }
+ 
+ static void SdlRenderer_Destroy(void) {
++  free(g_sdl_scale_input);g_sdl_scale_input=NULL;g_sdl_scale_capacity=0;
+   SDL_DestroyTexture(g_texture);
+   SDL_DestroyRenderer(g_renderer);
+ }
+@@ -2455,13 +2461,26 @@ static void SdlRenderer_GetOutputSize(int *width, int *height) {
+ }
+ 
+ static void SdlRenderer_BeginDraw(int width, int height, uint8 **pixels, int *pitch) {
++  g_sdl_locked_pixels=NULL;
++  g_sdl_native_w=width;g_sdl_native_h=height;
++  /* Window-space menus already arrive at display resolution. */
++  g_sdl_pixel_scale=g_config.pixel_filter==3 && width>0 && width<=512 && height>0 && height<=480?3:1;
++  const int tw=width*g_sdl_pixel_scale,th=height*g_sdl_pixel_scale;
++  if(g_sdl_pixel_scale==3){
++    size_t count=(size_t)width*height;
++    if(count>g_sdl_scale_capacity){
++      uint32_t *resized=realloc(g_sdl_scale_input,count*4);
++      if(!resized)Die("Pixel upscale buffer allocation failed");
++      g_sdl_scale_input=resized;g_sdl_scale_capacity=count;
++    }
++  }
+   /* SDL_QueryTexture is gone in SDL3; the shim reads w/h either way. */
+   int texture_width = 0, texture_height = 0;
+   snesrecomp_sdl_get_texture_size(g_texture, &texture_width, &texture_height);
+-  if (texture_width != width || texture_height != height) {
++  if (texture_width != tw || texture_height != th) {
+     SDL_DestroyTexture(g_texture);
+     g_texture = SDL_CreateTexture(g_renderer, SDL_PIXELFORMAT_ARGB8888,
+-                                  SDL_TEXTUREACCESS_STREAMING, width, height);
++                                  SDL_TEXTUREACCESS_STREAMING, tw, th);
+     if (!g_texture)
+       Die("SDL texture allocation failed");
+     snesrecomp_sdl_set_texture_linear(g_texture, g_config.linear_filtering);
+@@ -2479,18 +2498,36 @@ static void SdlRenderer_BeginDraw(int width, int height, uint8 **pixels, int *pi
+   g_sdl_present_rect.y = viewport.y;
+   g_sdl_present_rect.w = viewport.width;
+   g_sdl_present_rect.h = viewport.height;
+-  g_sdl_renderer_rect.w = width;
+-  g_sdl_renderer_rect.h = height;
++  g_sdl_renderer_rect.w = tw;
++  g_sdl_renderer_rect.h = th;
+   if (!snesrecomp_sdl_lock_texture(g_texture, &g_sdl_renderer_rect,
+                                    (void **)pixels, pitch)) {
+     printf("Failed to lock texture: %s\n", SDL_GetError());
+     *pixels = NULL;
+     return;
+   }
++  g_sdl_locked_pixels=*pixels;g_sdl_locked_pitch=*pitch;
++  if(g_sdl_pixel_scale==3){*pixels=(uint8_t*)g_sdl_scale_input;*pitch=width*4;}
+ }
+ 
+ static void SdlRenderer_EndDraw(void) {
++  if(!g_sdl_locked_pixels)return;
++  if(g_sdl_pixel_scale==3)
++    snes_pixel_scale3x(g_sdl_scale_input,g_sdl_native_w,g_sdl_native_h,
++                     (size_t)g_sdl_native_w,(uint32_t*)g_sdl_locked_pixels,
++                     (size_t)g_sdl_locked_pitch/4);
++  /* Capture the processed texture, not a separately rescaled test image. */
++  {
++    static bool done;
++    const char *path=HostGetenv("HD_SCREENSHOT");
++    const char *frame=HostGetenv("HD_SCREENSHOT_FRAME");
++    if(!done && path && g_present_frame>=(unsigned)(frame?strtoul(frame,NULL,10):1)){
++      WritePpm(path,g_sdl_locked_pixels,g_sdl_locked_pitch,g_sdl_renderer_rect.w,
++               g_sdl_renderer_rect.h,g_present_frame,true);done=true;
++    }
++  }
+   SDL_UnlockTexture(g_texture);
++  g_sdl_locked_pixels=NULL;
+   SDL_RenderClear(g_renderer);
+   /* SDL3's SDL_RenderTexture takes SDL_FRect, not SDL_Rect. */
+   snesrecomp_sdl_render_texture(g_renderer, g_texture, &g_sdl_renderer_rect,
+@@ -3072,7 +3109,8 @@ static void LauncherSeed(RecompLauncherCSettings *ls, RecompLauncherCGameInfo *g
+ #if defined(SNESRECOMP_HOST_HAS_CODEGEN)
+   /* Wire "Generate & rebuild…". No-ops when the SDK, CMake or the build
+    * tree is absent, which is the normal state of a shipped build. */
+-  if (!in_session)
++  const char *managed = getenv("RECOMPLAUNCHER");
++  if (!in_session && !(managed && strcmp(managed, "1") == 0))
+     snesrecomp_codegen_host_autowire(gi, gi->name);
+ #endif
+   if (game->configure_launcher) game->configure_launcher(gi);
+@@ -3393,7 +3431,7 @@ int snesrecomp_desktop_main(const SnesDesktopHostGame *game, int argc, char **ar
+    * having to dismiss a popup first. */
+   SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
+ #endif
+-  atexit(post_mortem_atexit);
++  /* Register after optional launcher data-path validation below. */
+   /* MinGW's unbuffered formatted output can issue a write for each character.
+    * An inherited Windows write-through log handle then turns a single line
+    * into seconds of synchronous disk I/O. Batch the formatting; breadcrumbs
+@@ -3403,6 +3441,7 @@ int snesrecomp_desktop_main(const SnesDesktopHostGame *game, int argc, char **ar
+   setvbuf(stdout, stdout_buffer, _IOFBF, sizeof(stdout_buffer));
+   setvbuf(stderr, stderr_buffer, _IOFBF, sizeof(stderr_buffer));
+   host_report_init(game->display_name, build_version);
++  const char *launcher_data = getenv("RECOMPLAUNCHER_DATA");
+   /* ARM the backwards watcher BEFORE any recompiled code runs. Without
+    * this, the trace ring records but no tripwires fire. Heap-allocate the
+    * cpu trace ring before any tripwire arms (override the size via
+@@ -3429,6 +3468,14 @@ int snesrecomp_desktop_main(const SnesDesktopHostGame *game, int argc, char **ar
+   if (args.help) { snesrecomp_host_args_usage(program_path, NULL); return 0; }
+   if (!snesrecomp_host_args_reject_unknown(argc, argv, program_path, NULL))
+     return 2;
++  if (snesrecomp_anchor_to_data_dir() < 0) return 2;
++  if (launcher_data && *launcher_data) {
++    host_report_set_output_directory(launcher_data);
++    MkDir("mods");
++    MkDir("mods/preloaded");
++    MkDir("mods/preloaded/packages");
++  }
++  atexit(post_mortem_atexit);
+   argc--, argv++;
+   const int force_launcher = args.force_launcher;
+   const int no_launcher = args.no_launcher;
+@@ -3459,6 +3506,12 @@ int snesrecomp_desktop_main(const SnesDesktopHostGame *game, int argc, char **ar
+   if (game->in_game_launcher) ConfigUseInGameLauncherDefaults();
+   /* Before parsing: default [GamepadMap] rows exist for each routed seat. */
+   ConfigSetPadSeats(HostConfiguredSeats());
++  /* RecompLauncher supplies a per-game config path under its data directory.
++   * On the first launch that file does not exist, so the adjacent config
++   * template (which carries the user-facing defaults) is not consulted.
++   * Seed the runtime default before parsing: an existing user's explicit
++   * Fullscreen=0 still wins, while a fresh launcher install starts borderless. */
++  g_config.fullscreen = 1;
+   ParseConfigFile(config_file);
+   g_active_config_file = config_file;
+   /* Local overrides (gitignored). Last parser to set a key wins. */
+@@ -3647,7 +3700,8 @@ int snesrecomp_desktop_main(const SnesDesktopHostGame *game, int argc, char **ar
+           return 0;
+         }
+ #if defined(SNESRECOMP_HOST_HAS_CODEGEN)
+-        if (act == RECOMP_LAUNCHER_RESULT_RELAUNCH) {
++        if (act == RECOMP_LAUNCHER_RESULT_RELAUNCH &&
++            !(getenv("RECOMPLAUNCHER") && strcmp(getenv("RECOMPLAUNCHER"), "1") == 0)) {
+           /* The player generated sources and rebuilt: this binary is stale.
+            * Does not return on success. */
+           snesrecomp_codegen_host_relaunch_or_exit(rom_path_buf);
+@@ -3805,7 +3859,9 @@ int snesrecomp_desktop_main(const SnesDesktopHostGame *game, int argc, char **ar
+   if (g_config.audio_samples <= 0 || ((g_config.audio_samples & (g_config.audio_samples - 1)) != 0))
+     g_config.audio_samples = kDefaultSamples;
+ 
+-  SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
++  const char *managed_input = getenv("RECOMPLAUNCHER");
++  SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS,
++              managed_input && strcmp(managed_input, "1") == 0 ? "0" : "1");
+ 
+   // set up SDL
+   SDL_SetMainReady();
+@@ -5202,7 +5258,7 @@ static const char kDefaultConfigIniContent[] =
+   "WindowSize = Auto\n"
+   "\n"
+   "# Fullscreen mode (0=windowed, 1=desktop fullscreen, 2=fullscreen w/mode change)\n"
+-  "Fullscreen = 0\n"
++  "Fullscreen = 1\n"
+   "\n"
+   "# Window scale (1=100%, 2=200%, 3=300%, etc.)\n"
+   "WindowScale = 3\n"
+diff --git a/runner/src/desktop/mmx_config.c b/runner/src/desktop/mmx_config.c
+index d7ca56b6..98fbe903 100644
+--- a/runner/src/desktop/mmx_config.c
++++ b/runner/src/desktop/mmx_config.c
+@@ -571,6 +571,11 @@ static bool HandleIniConfig(int section, const char *key, char *value) {
+       return true;
+     } else if (StringEqualsNoCase(key, "LinearFiltering")) {
+       return ParseBool(value, &g_config.linear_filtering);
++    } else if (StringEqualsNoCase(key, "PixelFilter")) {
++      if(StringEqualsNoCase(value,"Scale3x")){g_config.pixel_filter=3;return true;}
++      if(StringEqualsNoCase(value,"None")){g_config.pixel_filter=0;return true;}
++      fprintf(stderr,"Unknown PixelFilter: %s (expected None or Scale3x)\n",value);
++      return false;
+     } else if (StringEqualsNoCase(key, "NoSpriteLimits")) {
+       return ParseBool(value, &g_config.no_sprite_limits);
+     } else if (StringEqualsNoCase(key, "Widescreen")) {
+@@ -885,6 +890,7 @@ static int CfgLineIsKey(const char *line, const char *key) {
+ }
+ 
+ void WriteConfigFile(const char *filename) {
++  char window_size[32];
+   if (filename == NULL)
+     filename = "config.ini";
+ 
+@@ -893,10 +899,13 @@ void WriteConfigFile(const char *filename) {
+     { "Graphics", "Mode7Scale" },
+     { "Graphics", "Mode7Supersample" },
+     { "Graphics", "WindowScale" },
++    { "Graphics", "WindowSize" },
+     { "Graphics", "Fullscreen" },
++    { "Graphics", "IgnoreAspectRatio" },
+     { "Graphics", "DisplayAspect" },
+     { "Graphics", "OutputMethod" },
+     { "Graphics", "LinearFiltering" },
++    { "Graphics", "PixelFilter" },
+     { "Graphics", "Shader" },
+     { "Graphics", "Widescreen" },
+     { "Sound",    "EnableAudio" },
+@@ -928,18 +937,27 @@ void WriteConfigFile(const char *filename) {
+     { "KeyMap",     "VolumeDown" },
+   };
+   const int N = (int)countof(kvs);
++  if (g_config.window_width > 0 && g_config.window_height > 0)
++    snprintf(window_size, sizeof(window_size), "%dx%d",
++             g_config.window_width, g_config.window_height);
++  else
++    snprintf(window_size, sizeof(window_size), "Auto");
+   CfgSet(kvs, N, "Graphics", "Mode7Enabled", "%d", g_config.mode7.enabled);
+   CfgSet(kvs, N, "Graphics", "Mode7Scale", "%u", g_config.mode7.scale);
+   CfgSet(kvs, N, "Graphics", "Mode7Supersample", "%u", g_config.mode7.supersample);
+   CfgSet(kvs, N, "Graphics", "WindowScale", "%d",
+          g_config.window_scale ? g_config.window_scale : 3);
++  CfgSet(kvs, N, "Graphics", "WindowSize", "%s", window_size);
+   CfgSet(kvs, N, "Graphics", "Fullscreen", "%d", (int)g_config.fullscreen);
++  CfgSet(kvs, N, "Graphics", "IgnoreAspectRatio", "%d",
++         g_config.ignore_aspect_ratio ? 1 : 0);
+   CfgSet(kvs, N, "Graphics", "DisplayAspect", "%s",
+          SnesDisplayAspect_Name(g_config.display_aspect));
+   CfgSet(kvs, N, "Graphics", "OutputMethod", "%s",
+          g_config.output_method == kOutputMethod_OpenGL ? "OpenGL" :
+          g_config.output_method == kOutputMethod_SDLSoftware ? "SDL-Software" : "SDL");
+   CfgSet(kvs, N, "Graphics", "LinearFiltering", "%d", g_config.linear_filtering ? 1 : 0);
++  CfgSet(kvs, N, "Graphics", "PixelFilter", "%s",g_config.pixel_filter==3?"Scale3x":"None");
+   CfgSet(kvs, N, "Graphics", "Shader", "%s", g_config.shader ? g_config.shader : "");
+   CfgSet(kvs, N, "Graphics", "Widescreen", "%d", g_config.widescreen ? 1 : 0);
+   CfgSet(kvs, N, "Sound", "EnableAudio", "%d", g_config.enable_audio ? 1 : 0);
+diff --git a/runner/src/desktop/pixel_scale.h b/runner/src/desktop/pixel_scale.h
+new file mode 100644
+index 00000000..a3f33b08
+--- /dev/null
++++ b/runner/src/desktop/pixel_scale.h
+@@ -0,0 +1,36 @@
++#ifndef SNESRECOMP_PIXEL_SCALE_H
++#define SNESRECOMP_PIXEL_SCALE_H
++#include <stddef.h>
++#include <stdint.h>
++
++/* Palette-preserving Scale3x. Nearest-edge padding; arbitrary row strides.
++ * Algorithm reference: https://www.scale2x.it/algorithm
++ * Original implementation for this host, not copied library code. */
++static inline void snes_pixel_scale3x(const uint32_t *src, int w, int h,
++                                    size_t sp, uint32_t *dst, size_t dp) {
++  for (int y=0;y<h;y++) {
++    const uint32_t *top=src+(size_t)(y?y-1:y)*sp;
++    const uint32_t *mid=src+(size_t)y*sp;
++    const uint32_t *bot=src+(size_t)(y+1<h?y+1:y)*sp;
++    uint32_t *r0=dst+(size_t)y*3*dp,*r1=r0+dp,*r2=r1+dp;
++    for(int x=0;x<w;x++) {
++      int l=x?x-1:x,r=x+1<w?x+1:x;
++      uint32_t a=top[l],b=top[x],c=top[r],d=mid[l],e=mid[x],f=mid[r],g=bot[l],hh=bot[x],i=bot[r];
++      uint32_t p0=e,p1=e,p2=e,p3=e,p5=e,p6=e,p7=e,p8=e;
++      if(b!=hh && d!=f) {
++        if(d==b)p0=d;
++        if((d==b && e!=c)||(b==f && e!=a))p1=b;
++        if(b==f)p2=f;
++        if((d==b && e!=g)||(d==hh && e!=a))p3=d;
++        if((b==f && e!=i)||(hh==f && e!=c))p5=f;
++        if(d==hh)p6=d;
++        if((d==hh && e!=i)||(hh==f && e!=g))p7=hh;
++        if(hh==f)p8=f;
++      }
++      r0[3*x]=p0;r0[3*x+1]=p1;r0[3*x+2]=p2;
++      r1[3*x]=p3;r1[3*x+1]=e;r1[3*x+2]=p5;
++      r2[3*x]=p6;r2[3*x+1]=p7;r2[3*x+2]=p8;
++    }
++  }
++}
++#endif
+diff --git a/runner/src/host_paths.c b/runner/src/host_paths.c
+index 216a8ff1..c713a073 100644
+--- a/runner/src/host_paths.c
++++ b/runner/src/host_paths.c
+@@ -155,7 +155,34 @@ static int dir_is_writable(const char *dir) {
+     return 1;
+ }
+ 
++int snesrecomp_data_dir_path(const char *leaf, char *out, size_t max_len) {
++    const char *data = getenv("RECOMPLAUNCHER_DATA");
++    if (!data || !*data || !leaf || !out || !max_len) return 0;
++    int n = snprintf(out, max_len, "%s/%s", data, leaf);
++    return n >= 0 && n < (int)max_len;
++}
++
++int snesrecomp_anchor_to_data_dir(void) {
++    const char *data = getenv("RECOMPLAUNCHER_DATA");
++    if (!data || !*data) return 0;
++    /* RecompLauncher creates an absolute data directory before starting us. */
++#ifdef _WIN32
++    int absolute = (strlen(data) > 2 && data[1] == ':' &&
++                    (data[2] == '/' || data[2] == '\\')) ||
++                   (data[0] == '\\' && data[1] == '\\');
++#else
++    int absolute = data[0] == '/';
++#endif
++    if (!absolute || strlen(data) > 400 || snesrecomp_chdir(data) != 0) {
++        fprintf(stderr, "Invalid or unavailable RECOMPLAUNCHER_DATA directory.\n");
++        return -1;
++    }
++    return 1;
++}
++
+ int snesrecomp_anchor_to_exe_dir(void) {
++    int data = snesrecomp_anchor_to_data_dir();
++    if (data) return data > 0;
+     char dir[1024];
+     get_exe_dir(dir, sizeof(dir));
+     if (dir[0] == '.' &&
+diff --git a/runner/src/host_paths.h b/runner/src/host_paths.h
+index 0c108eea..d4a5899c 100644
+--- a/runner/src/host_paths.h
++++ b/runner/src/host_paths.h
+@@ -46,6 +46,11 @@ int snesrecomp_exe_basename(char *out, size_t max_len);
+  */
+ int snesrecomp_anchor_to_exe_dir(void);
+ 
++/* Optional launcher data directory. 0: unset, 1: selected, -1: invalid.
++ * An invalid requested directory must never fall back to another location. */
++int snesrecomp_anchor_to_data_dir(void);
++int snesrecomp_data_dir_path(const char *leaf, char *out, size_t max_len);
++
+ #ifdef __cplusplus
+ }
+ #endif
+diff --git a/runner/src/host_report.c b/runner/src/host_report.c
+index b00663d8..7306f1ba 100644
+--- a/runner/src/host_report.c
++++ b/runner/src/host_report.c
+@@ -97,6 +97,7 @@ static char g_game_name[64]     = "unknown";
+ static char g_build_version[64] = "dev";
+ static char g_fatal_msg[512];
+ static char g_output_directory[512] = ".";
++static FILE *g_launcher_log;
+ static int  g_has_fatal;
+ 
+ /* ── Lock (lazy-init, same pattern as post_mortem.c) ────────────────── */
+@@ -174,6 +175,15 @@ void host_report_init(const char *game_name, const char *build_version) {
+ void host_report_set_output_directory(const char *directory) {
+     if (!directory || !directory[0]) return;
+     snprintf(g_output_directory, sizeof(g_output_directory), "%s", directory);
++    const char *managed = getenv("RECOMPLAUNCHER");
++    if (managed && strcmp(managed, "1") == 0 && !g_launcher_log) {
++        char current[512], previous[512];
++        snprintf(current, sizeof(current), "%s/session.log", directory);
++        snprintf(previous, sizeof(previous), "%s/session.previous.log", directory);
++        remove(previous);
++        rename(current, previous);
++        g_launcher_log = fopen(current, "w");
++    }
+ }
+ 
+ static void breadcrumb_v(const char *fmt, va_list ap) {
+@@ -192,6 +202,10 @@ static void breadcrumb_v(const char *fmt, va_list ap) {
+      * writes on Windows. Keep boot/fatal breadcrumbs visible immediately. */
+     fflush(stdout);
+     fflush(stderr);
++    if (g_launcher_log) {
++        fprintf(g_launcher_log, "[host] %s\n", msg);
++        fflush(g_launcher_log);
++    }
+ }
+ 
+ void host_report_breadcrumb(const char *fmt, ...) {
+diff --git a/runner/src/keybinds.c b/runner/src/keybinds.c
+index 7844388d..494177fc 100644
+--- a/runner/src/keybinds.c
++++ b/runner/src/keybinds.c
+@@ -5,6 +5,7 @@
+  * defaults when missing. Edit and restart to apply.
+  */
+ #include "keybinds.h"
++#include "host_paths.h"
+ 
+ #include <stdio.h>
+ #include <string.h>
+@@ -144,6 +145,7 @@ static const char *scancode_to_name(SDL_Scancode sc) {
+ static char s_ini_path[512] = {0};
+ 
+ static void derive_ini_path(const char *exe_path) {
++    if (snesrecomp_data_dir_path("keybinds.ini", s_ini_path, sizeof(s_ini_path))) return;
+ #if defined(__linux__)
+     /* Match host_paths.c: argv[0] names the read-only AppImage payload,
+      * while APPIMAGE names the file beside the launcher's writable settings. */
+diff --git a/runner/src/launcher.c b/runner/src/launcher.c
+index 09958c01..5154d0b3 100644
+--- a/runner/src/launcher.c
++++ b/runner/src/launcher.c
+@@ -12,6 +12,7 @@
+ #include "rom_image_verify.h"
+ 
+ #include <stdio.h>
++#include <stdlib.h>
+ #include <string.h>
+ #include <stdint.h>
+ 
+@@ -132,6 +133,8 @@ static int validate_identity(const char *path, int positional,
+         return 0;
+     /* Positional validators preserve the historical warning-and-continue
+      * behavior for explicit command-line overrides. */
++    const char *managed = getenv("RECOMPLAUNCHER");
++    if (managed && strcmp(managed, "1") == 0) return 0;
+     if (positional) {
+         fprintf(stderr, "[Launcher] Warning: continuing anyway with an "
+                         "unverified ROM\n");
+diff --git a/runner/src/launcher_cache.c b/runner/src/launcher_cache.c
+index b425c72e..ba34e458 100644
+--- a/runner/src/launcher_cache.c
++++ b/runner/src/launcher_cache.c
+@@ -6,7 +6,8 @@
+ #include <string.h>
+ 
+ static void rom_cache_path(char *out, size_t max_len) {
+-    if (!snesrecomp_exe_dir_path("rom.cfg", out, max_len))
++    if (!snesrecomp_data_dir_path("rom.cfg", out, max_len) &&
++        !snesrecomp_exe_dir_path("rom.cfg", out, max_len))
+         snprintf(out, max_len, "rom.cfg");
+ }
+ 
+diff --git a/runner/src/snes/dsp.c b/runner/src/snes/dsp.c
+index f479165b..fca51b37 100644
+--- a/runner/src/snes/dsp.c
++++ b/runner/src/snes/dsp.c
+@@ -433,6 +433,12 @@ static void dsp_cycleChannel(Dsp* dsp, int ch) {
+       dsp->channel[ch].adsrState = 4;
+     } else if(dsp->channel[ch].keyOn) {
+       dsp->channel[ch].keyOn = false;
++      /* A new key-on clears this voice's end-of-sample latch. Without it
++       * ENDX remains set from reset/previous playback, so SPC drivers that
++       * detect ENDX transitions can exhaust their free-voice mask forever.
++       * NHL 98 then waits for a speech voice that can never be allocated.
++       * Match the reference DSP's KON-begin ENDX clear (voice_V5). */
++      dsp->ram[0x7c] &= (uint8_t)~(1u << ch);
+       // restart current sample
+       dsp->channel[ch].previousFlags = 0;
+       uint16_t samplePointer = dsp->dirPage + 4 * dsp->channel[ch].srcn;
+diff --git a/runner/src/snes/tier2_capture.c b/runner/src/snes/tier2_capture.c
+index f3f17090..10018269 100644
+--- a/runner/src/snes/tier2_capture.c
++++ b/runner/src/snes/tier2_capture.c
+@@ -223,9 +223,13 @@ static void init_paths(const char *title) {
+         }
+     } else {
+         char root[PATH_CAP], dir[PATH_CAP];
+-        const char *base = getenv("SNESRECOMP_COVERAGE_DIR");
+-        if (base && *base) snprintf(root, sizeof root, "%s", base);
+-        else {
++        const char *base = getenv("RECOMPLAUNCHER_DATA");
++        if (base && *base) {
++            if (snprintf(root, sizeof root, "%s/cache", base) >= (int)sizeof root) goto bad_path;
++        } else {
++          base = getenv("SNESRECOMP_COVERAGE_DIR");
++          if (base && *base) snprintf(root, sizeof root, "%s", base);
++          else {
+ #ifdef _WIN32
+             base = getenv("LOCALAPPDATA");
+             snprintf(root, sizeof root, "%s%s", base && *base ? base : ".",
+@@ -238,6 +242,7 @@ static void init_paths(const char *title) {
+                 snprintf(root, sizeof root, "%s/.snesrecomp-coverage", base && *base ? base : ".");
+             }
+ #endif
++          }
+         }
+         if (enabled && capture_mkdir(root) && errno != EEXIST) goto bad_path;
+         if (snprintf(dir, sizeof dir, "%s/%s", root, id) >= (int)sizeof dir) goto bad_path;

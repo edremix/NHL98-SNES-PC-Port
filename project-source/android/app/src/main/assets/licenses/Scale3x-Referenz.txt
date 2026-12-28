@@ -1,0 +1,3 @@
+Originale Host-Implementierung anhand der Scale3x-Algorithmusbeschreibung.
+https://www.scale2x.it/algorithm
+Kein Bibliothekscode von Scale2x eingebunden.

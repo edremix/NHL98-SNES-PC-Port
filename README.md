@@ -18,7 +18,7 @@ The root `recomplauncher.json` ships next to `NHL98Recomp.exe` in every portable
 
 Version 1.3.2 fixes Windows display settings and sets borderless fullscreen as the first-launch default; 1.3.0 added eleven original exhibition/playoff achievements through the official SDK. Online awards require RecompLauncher set review/activation; see [Recomp Achievements](Documentation/RecompAchievements.md).
 
-See [integration/build instructions](integration/README.md), [launcher setup](Documentation/RecompLauncher.md) and [validation/remaining standards](Documentation/RecompLauncher-Report.md). The pinned clean-checkout sources, cumulative Windows/Android patches and build scripts are in the [ROM-free source kit](https://github.com/edremix/NHL98-SNES-PC-Port/releases/download/v1.3.2/NHL98-1.3.2-ROM-free-source-kit.zip).
+See [integration/build instructions](integration/README.md), [launcher setup](Documentation/RecompLauncher.md) and [validation/remaining standards](Documentation/RecompLauncher-Report.md). The pinned clean-checkout sources, cumulative Windows/Android patches and build scripts are in the [ROM-free source kit](https://github.com/edremix/NHL98-SNES-PC-Port/releases/download/v1.3.2/NHL98-1.3.2-ROM-free-clean-source-build-chain.zip).
 
 ## Downloads
 

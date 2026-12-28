@@ -1,0 +1,35 @@
+wait 6600
+dump title
+press start 12
+wait 180
+press start 12
+wait 180
+press start 12
+wait 180
+press start 12
+wait 180
+press start 12
+wait 180
+press start 12
+wait 180
+press left 12
+wait 30
+dump controllers
+press start 12
+wait 1800
+press start 12
+wait 600
+dump game-menu
+press b 12
+wait 600
+dump game-running
+press up 120
+press b 12
+wait 300
+dump skating
+wait 1200
+dump later-play
+wait 3600
+dump continued-play
+savestate 6
+quit

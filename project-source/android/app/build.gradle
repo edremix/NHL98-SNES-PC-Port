@@ -1,0 +1,52 @@
+plugins { id 'com.android.application' }
+def bundleRom = providers.gradleProperty('bundleRom').orElse('false').get().toBoolean()
+def bundledAssets = System.getenv('NHL98_BUNDLED_ASSETS')
+def sdl3 = System.getenv('SDL3_SOURCE_DIR')
+def snesrecomp = System.getenv('SNESRECOMP_ROOT')
+if (!sdl3) throw new GradleException('SDL3_SOURCE_DIR is required')
+if (!snesrecomp) throw new GradleException('SNESRECOMP_ROOT is required')
+def signingVars = ['NHL98_KEYSTORE', 'NHL98_STORE_PASSWORD', 'NHL98_KEY_ALIAS', 'NHL98_KEY_PASSWORD']
+def hasLocalSigning = signingVars.every { System.getenv(it) }
+android {
+ namespace 'io.edremix.nhl98'
+ compileSdk 34
+ ndkVersion '26.3.11579264'
+ defaultConfig {
+  applicationId 'io.edremix.nhl98'
+  buildConfigField "boolean", "BUNDLED_ROM", bundleRom.toString()
+  minSdk 26
+  targetSdk 34
+  versionCode 9
+  versionName '1.3.0'
+  externalNativeBuild { cmake {
+   arguments '-DANDROID_STL=c++_static', '-DSDL3_SOURCE_DIR='+sdl3,
+    '-DSNESRECOMP_ROOT='+snesrecomp,
+    '-DSNESRECOMP_FRAME_IMPL=LLE','-DSNESRECOMP_APU_TIME_IMPL=LLE',
+    '-DSNESRECOMP_DSP_MIX_IMPL=LLE','-DSNESRECOMP_CRC32_IMPL=BYTE'
+   abiFilters 'arm64-v8a'
+  } }
+ }
+ buildFeatures { buildConfig true }
+ if (bundleRom) {
+  if (!bundledAssets) throw new GradleException('NHL98_BUNDLED_ASSETS is required for bundled builds')
+  sourceSets.main.assets.srcDir bundledAssets
+ }
+ if (hasLocalSigning) signingConfigs {
+  localRelease {
+   storeFile file(System.getenv('NHL98_KEYSTORE'))
+   storePassword System.getenv('NHL98_STORE_PASSWORD')
+   keyAlias System.getenv('NHL98_KEY_ALIAS')
+   keyPassword System.getenv('NHL98_KEY_PASSWORD')
+  }
+ }
+ buildTypes {
+  debug { debuggable true }
+  release {
+   minifyEnabled false
+   if (hasLocalSigning) signingConfig signingConfigs.localRelease
+  }
+ }
+ externalNativeBuild { cmake { path file('../CMakeLists.txt'); version '3.22.1' } }
+ packaging { jniLibs { useLegacyPackaging false } }
+ lint { abortOnError true }
+}

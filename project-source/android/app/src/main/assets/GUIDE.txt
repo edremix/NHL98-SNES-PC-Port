@@ -1,0 +1,37 @@
+# NHL 98 SNES PC-Port by edremix
+
+Android Installation and Setup - Release 1.3.0
+
+## Install or update
+
+Requires Android 8.0 or later on an ARM64 device. Install the ROM-free APK and select your original NHL 98 (USA) SNES ROM. Its exact hash is checked. Allow installation from your chosen file manager when Android requests it. Update the existing app directly; uninstalling or clearing app data removes its private saves.
+
+## Play and display
+
+Tap Play NHL 98 and use landscape orientation. Original 4:3 preserves proportions; Fill screen stretches the original image to fill the display. The playing field itself is unchanged. Controls toggles touch buttons for hardware-controller use. START advances menus; B confirms START GAME. Android Back returns from the game to the launcher.
+
+## Export saved games
+
+Exit the game with Android Back first. In Saved games and backups, tap Export saved games. Choose an external document location in the Android file picker. Keep the resulting ZIP outside the app folder. The ZIP contains recognized save files and a checksum manifest, without the ROM or app settings. No broad storage permission is requested. The INTERNET permission enables the Recomp Achievements SDK to connect to RecompLauncher on localhost; the game does not contact an achievements server directly.
+
+## Import saved games
+
+Tap Import saved games and choose an exported ZIP. The app validates identity, file paths, sizes and checksums before offering Restore. Confirm to replace matching names; other current saves remain. Current saves are first retained as a rollback ZIP. If writing fails, the app attempts to roll back completed replacements. Keep an external backup before restoring.
+
+## Recover previous saves
+
+After a restore, Export saved games also offers Previous saves before last restore when a rollback backup exists. Export it outside the app, then use Import saved games to restore it if required. Internal rollback files are deleted on uninstall. Save snapshots are tied to the runtime; Windows/Android snapshot interchange is not guaranteed.
+
+## Audio and troubleshooting
+
+Stable is the recommended existing audio profile; Balanced uses a smaller buffer. Gameplay, rendering, accepted Update 4 audio behavior and touch controls are retained; the native library now also includes the achievement observer. If a transition develops audio problems, return to the launcher and use Audio diagnostics, then Copy to inspect or share local counters. Nothing is uploaded automatically.
+
+## Version and checks
+
+Release 1.3.0, Android version code 9, keeps the existing app identity and signing certificate. Save archive round trips, invalid archive rejection and failed-write rollback are tested on the JVM. Release signatures, manifests, ROM inclusion and 16-KB native-library alignment is checked; the SDL library remains unchanged. The new Android file-picker flow has not been tested on a physical phone. Full-match testing remains with the user. This is an unofficial SNESRecomp hybrid.
+
+RecompLauncher saves: the upstream save door allows only the officially signed RecompLauncher app to back up/restore the app save folders while the game is closed. ROM and settings folders are not exposed. Windows/Android save sharing is not declared. The save door needs no broad storage permission; the achievement SDK uses the INTERNET permission for its localhost channel. Physical-device launcher and cloud-save checks remain outstanding.
+
+## Recomp Achievements
+
+Eleven original achievements cover exhibition and playoff matches against the CPU: first goal, first win, shutout win, hat trick, power-play goal, short-handed goal, penalty-free win and four playoff series milestones through the Stanley Cup. Power-play, short-handed and penalty-free awards require penalties enabled. A playoff milestone requires the guest game to confirm a series clinch; one win alone is insufficient. Human-versus-human, season simulations, shootouts and skills modes are excluded. Loading a result does not award a win. Save-state, script and mod sessions are marked Casual. Online awards require hosted-set review and activation by RecompLauncher; local integration alone does not activate account awards. Physical-device achievement testing remains outstanding.
