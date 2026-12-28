@@ -12,11 +12,11 @@
 [Setup]
 AppId={{6FC06291-AF1B-4218-9231-9875DE29FA18}
 AppName=NHL 98 SNES PC-Port by edremix
-AppVersion=1.3.0
-AppVerName=NHL 98 SNES PC-Port by edremix - Release 1.3.0
+AppVersion=1.3.2
+AppVerName=NHL 98 SNES PC-Port by edremix - Release 1.3.2
 AppPublisher=edremix
 VersionInfoDescription=NHL 98 SNES PC-Port by edremix - {#Variant} Setup
-VersionInfoVersion=1.3.0.0
+VersionInfoVersion=1.3.2.0
 DefaultDirName={localappdata}\Programs\edremix\NHL98-Release-1.0
 DisableDirPage=no
 UsePreviousAppDir=yes
@@ -25,7 +25,7 @@ PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir={#BuildDir}
-OutputBaseFilename=NHL98-1.3.0-Windows-x64-Setup-{#Variant}
+OutputBaseFilename=NHL98-1.3.2-Windows-x64-Setup-{#Variant}
 SetupIconFile={#PayloadDir}\nhl98.ico
 Compression=lzma2
 SolidCompression=yes
@@ -319,10 +319,10 @@ procedure InitializeWizard;
 begin
 #ifdef BundleRom
   WizardForm.WelcomeLabel2.Caption := 'NHL 98 SNES PC-Port by edremix' + #13#10#13#10 +
-    'Release 1.3.0 for Windows x64. This installer includes the verified NHL 98 (USA) ROM and copies it into the installation folder.';
+    'Release 1.3.2 for Windows x64. This installer includes the verified NHL 98 (USA) ROM and copies it into the installation folder.';
 #else
   WizardForm.WelcomeLabel2.Caption := 'NHL 98 SNES PC-Port by edremix' + #13#10#13#10 +
-    'Release 1.3.0 for Windows x64. This installer does not include a ROM. Setup will ask for your existing NHL 98 (USA) ROM, verify it, and copy it into the installation folder.';
+    'Release 1.3.2 for Windows x64. This installer does not include a ROM. Setup will ask for your existing NHL 98 (USA) ROM, verify it, and copy it into the installation folder.';
   RomPage := CreateInputFilePage(wpSelectDir, 'Select your NHL 98 ROM',
     'Where is your NHL 98 (USA) SNES ROM?',
     'Choose your existing original ROM. Setup verifies its SHA-256 hash and installs a copy. Your source file is left unchanged.');
@@ -385,3 +385,4 @@ begin
     ImportSavedGames;
   end;
 end;
+
