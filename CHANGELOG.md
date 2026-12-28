@@ -1,3 +1,18 @@
+
+## 1.3.2 — Borderless fullscreen and display settings
+
+- Seed borderless desktop fullscreen before reading RecompLauncher's per-game config, so first launch also starts full screen when its config file does not exist yet.
+- Keep RecompLauncher display settings in the Windows runtime config and preserve the original 4:3 picture by default.
+- Match the Windows title and executable version resources to Release 1.3.2.
+- Rebuild Windows portable and ROM-optional installer packages. Android remains 1.3.0/code 9; no Android binary change.
+
+## 1.3.1 — Windows display settings
+
+- Default Windows launch uses borderless desktop fullscreen.
+- Preserve the RecompLauncher Fill/aspect and window-size choices when the host writes config.ini.
+- Keep original unfiltered SNES pixels and 4:3 as the default picture shape.
+- Android remains 1.3.0/code 9; no Android binary change.
+
 ## 1.3.0 — Eleven original Recomp Achievements
 
 - Complete the eleven discussed challenges: first goal/win/shutout, individual hat trick, official power-play/short-handed goals, penalty-free win and four playoff series milestones through the Cup.
@@ -24,3 +39,4 @@
 - Add rotating session logs and strict ROM validation in managed sessions.
 - Android 1.2.0/code 7 adds the unchanged upstream certificate-checked save door, without moving saves or changing native game/audio libraries.
 - Gameplay, graphics, save formats and configuration formats are unchanged.
+
