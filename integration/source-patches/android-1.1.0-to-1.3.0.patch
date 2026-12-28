@@ -1,0 +1,974 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 83c3b34..92c1147 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -20,6 +20,12 @@ snesrecomp_rom_identity(main ${CMAKE_CURRENT_SOURCE_DIR}/rom_identity.txt)
+ snesrecomp_target_generated_code(main ${CMAKE_CURRENT_SOURCE_DIR}/src/gen)
+ target_include_directories(main PRIVATE ${SNESRECOMP_RUNNER_INCLUDE_DIRS} ${SNESRECOMP_ROOT}/runner/src/desktop ${CMAKE_CURRENT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR}/recomp)
+ target_link_libraries(main PRIVATE ${SNESRECOMP_RUNNER_LIBRARIES})
+-target_compile_definitions(main PRIVATE SNES_GAME_VERSION="1.0.0-android.4" "SNES_GAME_TITLE=\"NHL 98 by edremix\"")
++target_compile_definitions(main PRIVATE SNES_GAME_VERSION="1.3.0" "SNES_GAME_TITLE=\"NHL 98 by edremix\"")
+ snesrecomp_target_sdl(main)
+ snesrecomp_target_desktop_host(main)
++
++# RecompAchievements SDK pinned to 3b95f14d195a56e24cc12608d52b408398bd561a.
++set(RL_ACH_RETROACHIEVEMENTS OFF CACHE BOOL "Separate service not enabled" FORCE)
++add_subdirectory(third_party/recomp-achievements/sdk)
++target_sources(main PRIVATE src/nhl98_achievement_state.c src/nhl98_achievements.c)
++target_link_libraries(main PRIVATE rl_achievements)
+diff --git a/android/app/build.gradle b/android/app/build.gradle
+index b04821b..716c6a6 100644
+--- a/android/app/build.gradle
++++ b/android/app/build.gradle
+@@ -3,6 +3,8 @@ def bundleRom = providers.gradleProperty('bundleRom').orElse('false').get().toBo
+ def bundledAssets = System.getenv('NHL98_BUNDLED_ASSETS')
+ def sdl3 = System.getenv('SDL3_SOURCE_DIR')
+ if (!sdl3) throw new GradleException('SDL3_SOURCE_DIR is required')
++def signingVars = ['NHL98_KEYSTORE', 'NHL98_STORE_PASSWORD', 'NHL98_KEY_ALIAS', 'NHL98_KEY_PASSWORD']
++def hasLocalSigning = signingVars.every { System.getenv(it) }
+ android {
+  namespace 'io.edremix.nhl98'
+  compileSdk 34
+@@ -12,8 +14,8 @@ android {
+   buildConfigField "boolean", "BUNDLED_ROM", bundleRom.toString()
+   minSdk 26
+   targetSdk 34
+-  versionCode 6
+-  versionName '1.1.0'
++  versionCode 9
++  versionName '1.3.0'
+   externalNativeBuild { cmake {
+    arguments '-DANDROID_STL=c++_static', '-DSDL3_SOURCE_DIR='+sdl3,
+     '-DSNESRECOMP_FRAME_IMPL=LLE','-DSNESRECOMP_APU_TIME_IMPL=LLE',
+@@ -26,7 +28,7 @@ android {
+   if (!bundledAssets) throw new GradleException('NHL98_BUNDLED_ASSETS is required for bundled builds')
+   sourceSets.main.assets.srcDir bundledAssets
+  }
+- signingConfigs {
++ if (hasLocalSigning) signingConfigs {
+   localRelease {
+    storeFile file(System.getenv('NHL98_KEYSTORE'))
+    storePassword System.getenv('NHL98_STORE_PASSWORD')
+@@ -36,7 +38,10 @@ android {
+  }
+  buildTypes {
+   debug { debuggable true }
+-  release { minifyEnabled false; signingConfig signingConfigs.localRelease }
++  release {
++   minifyEnabled false
++   if (hasLocalSigning) signingConfig signingConfigs.localRelease
++  }
+  }
+  externalNativeBuild { cmake { path file('../../CMakeLists.txt'); version '3.22.1' } }
+  packaging { jniLibs { useLegacyPackaging false } }
+diff --git a/android/app/src/main/AndroidManifest.xml b/android/app/src/main/AndroidManifest.xml
+index 27a23e1..83dd4fc 100644
+--- a/android/app/src/main/AndroidManifest.xml
++++ b/android/app/src/main/AndroidManifest.xml
+@@ -1,8 +1,13 @@
+ <manifest xmlns:android="http://schemas.android.com/apk/res/android">
++ <uses-permission android:name="android.permission.INTERNET"/>
++ <queries><package android:name="com.recomplauncher.app"/></queries>
+  <uses-feature android:glEsVersion="0x00020000" android:required="true"/>
+  <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
+  <uses-feature android:name="android.hardware.gamepad" android:required="false"/>
+  <application android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:label="NHL 98 by edremix" android:theme="@android:style/Theme.Material.NoActionBar" android:allowBackup="false" android:hasCode="true">
++  <provider android:name="com.recomplauncher.savedoor.RecompSaveDoor" android:authorities="${applicationId}.recompsaves" android:exported="true">
++   <meta-data android:name="recomplauncher.saves" android:value="{external}/saves;{files}/saves"/>
++  </provider>
+   <activity android:name=".LauncherActivity" android:exported="true" android:configChanges="orientation|screenSize">
+    <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+   </activity>
+diff --git a/android/app/src/main/assets/GUIDE.txt b/android/app/src/main/assets/GUIDE.txt
+index 7e3e473..0e7f2fb 100644
+--- a/android/app/src/main/assets/GUIDE.txt
++++ b/android/app/src/main/assets/GUIDE.txt
+@@ -1,10 +1,10 @@
+ # NHL 98 SNES PC-Port by edremix
+
+-Android Installation and Setup - Release 1.1.0
++Android Installation and Setup - Release 1.3.0
+
+ ## Install or update
+
+-Requires Android 8.0 or later on an ARM64 device. Install the With-ROM APK for the integrated game, or the Without-ROM APK and select your original NHL 98 (USA) SNES ROM. Its exact hash is checked. Allow installation from your chosen file manager when Android requests it. Update the existing app directly; uninstalling or clearing app data removes its private saves.
++Requires Android 8.0 or later on an ARM64 device. Install the ROM-free APK and select your original NHL 98 (USA) SNES ROM. Its exact hash is checked. Allow installation from your chosen file manager when Android requests it. Update the existing app directly; uninstalling or clearing app data removes its private saves.
+
+ ## Play and display
+
+@@ -12,7 +12,7 @@ Tap Play NHL 98 and use landscape orientation. Original 4:3 preserves proportion
+
+ ## Export saved games
+
+-Exit the game with Android Back first. In Saved games and backups, tap Export saved games. Choose an external document location in the Android file picker. Keep the resulting ZIP outside the app folder. The ZIP contains recognized save files and a checksum manifest, without the ROM or app settings. No broad storage or network permission is requested.
++Exit the game with Android Back first. In Saved games and backups, tap Export saved games. Choose an external document location in the Android file picker. Keep the resulting ZIP outside the app folder. The ZIP contains recognized save files and a checksum manifest, without the ROM or app settings. No broad storage permission is requested. The INTERNET permission enables the Recomp Achievements SDK to connect to RecompLauncher on localhost; the game does not contact an achievements server directly.
+
+ ## Import saved games
+
+@@ -24,8 +24,14 @@ After a restore, Export saved games also offers Previous saves before last resto
+
+ ## Audio and troubleshooting
+
+-Stable is the recommended existing audio profile; Balanced uses a smaller buffer. The accepted Update 4 native game/audio libraries and touch controls are unchanged. If a transition develops audio problems, return to the launcher and use Audio diagnostics, then Copy to inspect or share local counters. Nothing is uploaded automatically.
++Stable is the recommended existing audio profile; Balanced uses a smaller buffer. Gameplay, rendering, accepted Update 4 audio behavior and touch controls are retained; the native library now also includes the achievement observer. If a transition develops audio problems, return to the launcher and use Audio diagnostics, then Copy to inspect or share local counters. Nothing is uploaded automatically.
+
+ ## Version and checks
+
+-Release 1.1.0, Android version code 6, keeps the existing app identity and signing certificate. Save archive round trips, invalid archive rejection and failed-write rollback are tested on the JVM. Release signatures, manifests, ROM inclusion and native-library equality/alignment are checked. The new Android file-picker flow has not been tested on a physical phone. Full-match testing remains with the user. This is an unofficial SNESRecomp hybrid.
++Release 1.3.0, Android version code 9, keeps the existing app identity and signing certificate. Save archive round trips, invalid archive rejection and failed-write rollback are tested on the JVM. Release signatures, manifests, ROM inclusion and 16-KB native-library alignment is checked; the SDL library remains unchanged. The new Android file-picker flow has not been tested on a physical phone. Full-match testing remains with the user. This is an unofficial SNESRecomp hybrid.
++
++RecompLauncher saves: the upstream save door allows only the officially signed RecompLauncher app to back up/restore the app save folders while the game is closed. ROM and settings folders are not exposed. Windows/Android save sharing is not declared. The save door needs no broad storage permission; the achievement SDK uses the INTERNET permission for its localhost channel. Physical-device launcher and cloud-save checks remain outstanding.
++
++## Recomp Achievements
++
++Eleven original achievements cover exhibition and playoff matches against the CPU: first goal, first win, shutout win, hat trick, power-play goal, short-handed goal, penalty-free win and four playoff series milestones through the Stanley Cup. Power-play, short-handed and penalty-free awards require penalties enabled. A playoff milestone requires the guest game to confirm a series clinch; one win alone is insufficient. Human-versus-human, season simulations, shootouts and skills modes are excluded. Loading a result does not award a win. Save-state, script and mod sessions are marked Casual. Online awards require hosted-set review and activation by RecompLauncher; local integration alone does not activate account awards. Physical-device achievement testing remains outstanding.
+diff --git a/android/app/src/main/assets/licenses/RecompAchievements-LICENSE.txt b/android/app/src/main/assets/licenses/RecompAchievements-LICENSE.txt
+new file mode 100644
+index 0000000..9a15fcf
+--- /dev/null
++++ b/android/app/src/main/assets/licenses/RecompAchievements-LICENSE.txt
+@@ -0,0 +1,65 @@
++Recomp Achievements License, version 1.0
++
++Copyright (c) 2026 Ripalda (github.com/elripalda). All rights not granted below are reserved.
++
++1. What's covered
++
++"The Software" is everything in this repository: the rl-achievements library, its bridges, tests
++and build files, the documentation, and the list format and channel described in it.
++
++A "Game" is a recompilation, decompilation, source port or other build of a particular game, or an
++original game.
++
++A "Launcher" is software, or a service behind it, whose job is to find, install, start, manage or
++show games made by other people: launchers, front-ends, stores, library managers, emulator
++front-ends, overlays and the like. RecompLauncher is the Launcher the Software was made for.
++
++2. Free for every game
++
++You may use, copy, modify and distribute the Software in or with a Game, in source or compiled form,
++for free or as part of a paid product, without asking us, as long as:
++  a. this license and the copyright notice stay with any copy of the Software's source, and
++  b. the notices of the third-party parts (section 5) stay with them.
++A Game doesn't need to say it uses the Software, though "Supports Recomp Achievements" is welcome.
++
++A Game may also talk to RecompLauncher over the channel with its own code, written from the
++documentation, under any license the Game likes.
++
++Open-source games: if a Game is released under the GNU General Public License (any version) or another
++license approved by the Open Source Initiative, you may also use the Software in that Game under that
++license instead of these terms, so the Game can stay fully open source. This only covers the Software
++as part of that Game. It gives no permission for Launchers (section 3) and no rights to our names
++(section 4).
++
++3. Launchers need our written permission
++
++The permission in section 2 doesn't cover Launchers. Using the Software, or anything made from it,
++in or for a Launcher (for example to receive the channel's messages from a Game, to read or show
++Recomp Achievements lists, unlocks, profiles or leaderboards, or to offer the same achievements under
++another name) requires our written permission first.
++
++If you'd like Recomp Achievements in your launcher, open an issue on this repository or write to
++info@recompstore.com. We're glad to talk about it.
++
++4. Names and logos
++
++This license gives no rights to the names "Recomp Achievements", "RecompLauncher" or "RecompStore",
++or to their logos, beyond saying truthfully that a Game supports Recomp Achievements.
++
++5. Third-party parts
++
++sdk/third_party/rcheevos (rcheevos, MIT License) and sdk/third_party/cjson (cJSON, MIT License) are
++included under their own licenses, which are in their folders. This license doesn't change them.
++
++6. No warranty
++
++THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT
++LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN
++NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
++WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
++SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
++
++7. Ending
++
++If you break these terms, your permission under this license ends. It comes back if you fix it
++within 30 days of hearing from us, the first time.
+diff --git a/android/app/src/main/assets/licenses/RecompAchievements-cJSON-LICENSE.txt b/android/app/src/main/assets/licenses/RecompAchievements-cJSON-LICENSE.txt
+new file mode 100644
+index 0000000..4723447
+--- /dev/null
++++ b/android/app/src/main/assets/licenses/RecompAchievements-cJSON-LICENSE.txt
+@@ -0,0 +1,19 @@
++Copyright (c) 2009-2017 Dave Gamble and cJSON contributors
++
++Permission is hereby granted, free of charge, to any person obtaining a copy
++of this software and associated documentation files (the "Software"), to deal
++in the Software without restriction, including without limitation the rights
++to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
++copies of the Software, and to permit persons to whom the Software is
++furnished to do so, subject to the following conditions:
++
++The above copyright notice and this permission notice shall be included in
++all copies or substantial portions of the Software.
++
++THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
++IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
++FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
++AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
++LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
++OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
++THE SOFTWARE.
+diff --git a/android/app/src/main/assets/licenses/RecompAchievements-rcheevos-LICENSE.txt b/android/app/src/main/assets/licenses/RecompAchievements-rcheevos-LICENSE.txt
+new file mode 100644
+index 0000000..5f1faf3
+--- /dev/null
++++ b/android/app/src/main/assets/licenses/RecompAchievements-rcheevos-LICENSE.txt
+@@ -0,0 +1,21 @@
++MIT License
++
++Copyright (c) 2018 RetroAchievements.org
++
++Permission is hereby granted, free of charge, to any person obtaining a copy
++of this software and associated documentation files (the "Software"), to deal
++in the Software without restriction, including without limitation the rights
++to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
++copies of the Software, and to permit persons to whom the Software is
++furnished to do so, subject to the following conditions:
++
++The above copyright notice and this permission notice shall be included in all
++copies or substantial portions of the Software.
++
++THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
++IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
++FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
++AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
++LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
++OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
++SOFTWARE.
+diff --git a/android/app/src/main/java/com/recomplauncher/savedoor/RecompSaveDoor.java b/android/app/src/main/java/com/recomplauncher/savedoor/RecompSaveDoor.java
+new file mode 100644
+index 0000000..c71fbfd
+--- /dev/null
++++ b/android/app/src/main/java/com/recomplauncher/savedoor/RecompSaveDoor.java
+@@ -0,0 +1,403 @@
++/*
++ * RecompLauncher save door, version 1.
++ *
++ * Android keeps an app's own folders (its internal storage and Android/data) away from every other
++ * app, so RecompLauncher can't back up saves kept there. This file opens a small door to the save
++ * folders you name, for RecompLauncher only: every request is checked against RecompLauncher's
++ * package name and signing certificate, and anything else gets nothing. Players then get cloud saves
++ * (and phone + PC saves, if you want) without setting anything up.
++ *
++ * Copy this file into your app unchanged, at src/main/java/com/recomplauncher/savedoor/, and add the
++ * <provider> from docs/DEVELOPERS.md ("Save door") to your AndroidManifest.xml. Nothing else in your
++ * app changes. It needs no permission and no library.
++ *
++ * https://github.com/elripalda/RecompLauncher/blob/main/docs/DEVELOPERS.md
++ */
++package com.recomplauncher.savedoor;
++
++import android.content.ComponentName;
++import android.content.ContentProvider;
++import android.content.ContentValues;
++import android.content.Context;
++import android.content.pm.PackageInfo;
++import android.content.pm.PackageManager;
++import android.content.pm.ProviderInfo;
++import android.content.pm.Signature;
++import android.database.Cursor;
++import android.net.Uri;
++import android.os.Build;
++import android.os.Bundle;
++import android.os.ParcelFileDescriptor;
++
++import java.io.File;
++import java.io.FileNotFoundException;
++import java.io.IOException;
++import java.security.MessageDigest;
++import java.util.ArrayList;
++import java.util.List;
++
++public final class RecompSaveDoor extends ContentProvider {
++    public static final int VERSION = 1;
++
++    private static final String LAUNCHER = "com.recomplauncher.app";
++    // SHA-256 of the certificate RecompLauncher's releases are signed with.
++    private static final String LAUNCHER_CERT = "d8da33070e8d7a714ec7fc5af25bec00656410276c8b9b9d7d13e7996cace3c5";
++    // The <meta-data> under the <provider> that names the save folders.
++    private static final String PLACES = "recomplauncher.saves";
++    // A save folder is never this big; a list past it is refused rather than cut short, so a
++    // backup is never missing files without anyone knowing.
++    private static final int MOST_FILES = 4000;
++    private static final int DEEPEST = 24;
++    private static final String PART = ".rl-part";
++
++    @Override
++    public boolean onCreate() {
++        return true;
++    }
++
++    // ---------- who may ask ----------
++
++    // Only RecompLauncher, signed with its own key. Android vouches for the calling package's name
++    // (it's checked against the caller's user id), and the certificate is checked here.
++    private boolean fromLauncher() {
++        String caller;
++        try {
++            caller = getCallingPackage();
++        } catch (SecurityException e) {
++            return false;
++        }
++        if (!LAUNCHER.equals(caller)) {
++            return false;
++        }
++        PackageManager pm = getContext().getPackageManager();
++        try {
++            if (Build.VERSION.SDK_INT >= 28) {
++                return pm.hasSigningCertificate(LAUNCHER, fromHex(LAUNCHER_CERT), PackageManager.CERT_INPUT_SHA256);
++            }
++            @SuppressWarnings("deprecation")
++            PackageInfo info = pm.getPackageInfo(LAUNCHER, PackageManager.GET_SIGNATURES);
++            @SuppressWarnings("deprecation")
++            Signature[] sigs = info.signatures;
++            if (sigs == null || sigs.length != 1) {
++                return false;
++            }
++            return LAUNCHER_CERT.equals(sha256(sigs[0].toByteArray()));
++        } catch (Exception e) {
++            return false;
++        }
++    }
++
++    private void mustBeLauncher() {
++        if (!fromLauncher()) {
++            throw new SecurityException("Only RecompLauncher can open this door.");
++        }
++    }
++
++    // ---------- the save folders ----------
++
++    // The folders named in the manifest, in order: "{files}/saves;{external}/saves". {files} is the
++    // app's internal files folder (where SDL, Godot and LÖVE save by default), {data} the app's whole
++    // private folder and {external} its folder in Android/data.
++    private List<File> places() {
++        Context c = getContext();
++        List<File> out = new ArrayList<>();
++        String spec;
++        try {
++            ProviderInfo info = c.getPackageManager().getProviderInfo(new ComponentName(c, RecompSaveDoor.class), PackageManager.GET_META_DATA);
++            spec = info.metaData == null ? null : info.metaData.getString(PLACES);
++        } catch (PackageManager.NameNotFoundException e) {
++            return out;
++        }
++        if (spec == null) {
++            return out;
++        }
++        for (String one : spec.split("[;\\n]")) {
++            File f = place(c, one.trim());
++            if (f != null) {
++                out.add(f);
++            }
++        }
++        return out;
++    }
++
++    private static File place(Context c, String t) {
++        File root;
++        String rest;
++        if (t.startsWith("{files}")) {
++            root = c.getFilesDir();
++            rest = t.substring(7);
++        } else if (t.startsWith("{data}")) {
++            root = new File(c.getApplicationInfo().dataDir);
++            rest = t.substring(6);
++        } else if (t.startsWith("{external}")) {
++            root = c.getExternalFilesDir(null);
++            rest = t.substring(10);
++        } else {
++            return null;
++        }
++        if (root == null) {
++            return null;
++        }
++        File f = root;
++        for (String part : rest.split("/")) {
++            if (part.isEmpty()) {
++                continue;
++            }
++            if (!plainName(part)) {
++                return null;
++            }
++            f = new File(f, part);
++        }
++        return f;
++    }
++
++    private static boolean plainName(String s) {
++        return !s.isEmpty() && !s.equals(".") && !s.equals("..") && s.indexOf('\\') < 0 && s.indexOf('\0') < 0;
++    }
++
++    // "<folder number>/<path in it>", as the launcher names a file, to the file. Null for anything
++    // that isn't a plain path inside one of the folders.
++    private File fileOf(List<String> parts) {
++        if (parts.size() < 2) {
++            return null;
++        }
++        List<File> places = places();
++        int i;
++        try {
++            i = Integer.parseInt(parts.get(0));
++        } catch (NumberFormatException e) {
++            return null;
++        }
++        if (i < 0 || i >= places.size()) {
++            return null;
++        }
++        File root = places.get(i);
++        File f = root;
++        for (int k = 1; k < parts.size(); k++) {
++            if (!plainName(parts.get(k))) {
++                return null;
++            }
++            f = new File(f, parts.get(k));
++        }
++        try {
++            String top = root.getCanonicalPath() + File.separator;
++            String here = f.getCanonicalPath();
++            // A link inside the folder can point anywhere; only what is really inside counts.
++            return here.startsWith(top) ? f : null;
++        } catch (IOException e) {
++            return null;
++        }
++    }
++
++    private File fileOf(String path) {
++        if (path == null) {
++            return null;
++        }
++        List<String> parts = new ArrayList<>();
++        for (String p : path.split("/", -1)) {
++            parts.add(p);
++        }
++        return fileOf(parts);
++    }
++
++    // ---------- what the launcher asks ----------
++
++    @Override
++    public Bundle call(String method, String arg, Bundle extras) {
++        mustBeLauncher();
++        Bundle out = new Bundle();
++        switch (method) {
++            case "info":
++                out.putInt("version", VERSION);
++                out.putInt("places", places().size());
++                return out;
++            case "list":
++                return list();
++            case "move":
++                return move(arg, extras == null ? null : extras.getString("to"));
++            case "delete":
++                return delete(arg);
++            default:
++                return null;
++        }
++    }
++
++    // Every file in the save folders: its path ("0/slot1.sav"), size and last change.
++    private Bundle list() {
++        List<String> paths = new ArrayList<>();
++        List<Long> sizes = new ArrayList<>();
++        List<Long> times = new ArrayList<>();
++        List<File> places = places();
++        Bundle out = new Bundle();
++        for (int i = 0; i < places.size(); i++) {
++            File root = places.get(i);
++            if (!walk(root, String.valueOf(i), paths, sizes, times, 0)) {
++                out.putString("error", "Too many files in " + root.getName());
++                return out;
++            }
++        }
++        long[] s = new long[sizes.size()];
++        long[] t = new long[times.size()];
++        for (int k = 0; k < s.length; k++) {
++            s[k] = sizes.get(k);
++            t[k] = times.get(k);
++        }
++        out.putStringArray("files", paths.toArray(new String[0]));
++        out.putLongArray("sizes", s);
++        out.putLongArray("times", t);
++        return out;
++    }
++
++    private boolean walk(File dir, String prefix, List<String> paths, List<Long> sizes, List<Long> times, int depth) {
++        File[] kids = dir.listFiles();
++        if (kids == null) {
++            return true;
++        }
++        if (depth > DEEPEST) {
++            return false;
++        }
++        for (File f : kids) {
++            String name = f.getName();
++            if (name.endsWith(PART) || isLink(f)) {
++                continue;
++            }
++            String path = prefix + "/" + name;
++            if (f.isDirectory()) {
++                if (!walk(f, path, paths, sizes, times, depth + 1)) {
++                    return false;
++                }
++                continue;
++            }
++            if (!f.isFile()) {
++                continue;
++            }
++            if (paths.size() >= MOST_FILES) {
++                return false;
++            }
++            paths.add(path);
++            sizes.add(f.length());
++            times.add(f.lastModified());
++        }
++        return true;
++    }
++
++    private static boolean isLink(File f) {
++        try {
++            File parent = f.getParentFile();
++            String real = new File(parent.getCanonicalFile(), f.getName()).getCanonicalPath();
++            return !real.equals(new File(parent.getCanonicalFile(), f.getName()).getAbsolutePath());
++        } catch (IOException e) {
++            return true;
++        }
++    }
++
++    // The launcher writes each file under a temporary name first, then moves it into place, so the
++    // game never finds half a save.
++    private Bundle move(String from, String to) {
++        Bundle out = new Bundle();
++        File a = fileOf(from);
++        File b = fileOf(to);
++        if (a == null || b == null || !from.endsWith(PART) || !a.isFile()) {
++            out.putBoolean("ok", false);
++            return out;
++        }
++        out.putBoolean("ok", a.renameTo(b));
++        return out;
++    }
++
++    // A save the launcher's copy doesn't have, taken away so the game sees exactly the copy.
++    private Bundle delete(String path) {
++        Bundle out = new Bundle();
++        File f = fileOf(path);
++        boolean ok = f != null && f.isFile() && f.delete();
++        if (ok) {
++            pruneEmpty(f.getParentFile(), path);
++        }
++        out.putBoolean("ok", ok);
++        return out;
++    }
++
++    // Empty folders the deleted file leaves, up to (not including) the save folder itself.
++    private void pruneEmpty(File dir, String path) {
++        int depth = path.split("/").length - 2;
++        for (int k = 0; k < depth && dir != null; k++) {
++            String[] left = dir.list();
++            if (left == null || left.length > 0 || !dir.delete()) {
++                return;
++            }
++            dir = dir.getParentFile();
++        }
++    }
++
++    @Override
++    public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
++        mustBeLauncher();
++        File f = fileOf(uri.getPathSegments());
++        if (f == null) {
++            throw new FileNotFoundException("Not a save file.");
++        }
++        if (mode.equals("r")) {
++            return ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY);
++        }
++        // Writes only ever go to a temporary file (see move).
++        if (!f.getName().endsWith(PART)) {
++            throw new FileNotFoundException("Write to a temporary file first.");
++        }
++        File dir = f.getParentFile();
++        if (dir != null && !dir.isDirectory() && !dir.mkdirs()) {
++            throw new FileNotFoundException("Couldn't make " + dir.getName());
++        }
++        int write = ParcelFileDescriptor.MODE_WRITE_ONLY | ParcelFileDescriptor.MODE_CREATE | ParcelFileDescriptor.MODE_TRUNCATE;
++        return ParcelFileDescriptor.open(f, write);
++    }
++
++    // ---------- the rest of ContentProvider, unused ----------
++
++    @Override
++    public Cursor query(Uri uri, String[] projection, String selection, String[] selectionArgs, String sortOrder) {
++        mustBeLauncher();
++        return null;
++    }
++
++    @Override
++    public String getType(Uri uri) {
++        return null;
++    }
++
++    @Override
++    public Uri insert(Uri uri, ContentValues values) {
++        mustBeLauncher();
++        return null;
++    }
++
++    @Override
++    public int delete(Uri uri, String selection, String[] selectionArgs) {
++        mustBeLauncher();
++        return 0;
++    }
++
++    @Override
++    public int update(Uri uri, ContentValues values, String selection, String[] selectionArgs) {
++        mustBeLauncher();
++        return 0;
++    }
++
++    // ---------- small helpers ----------
++
++    private static byte[] fromHex(String s) {
++        byte[] out = new byte[s.length() / 2];
++        for (int i = 0; i < out.length; i++) {
++            out[i] = (byte) Integer.parseInt(s.substring(i * 2, i * 2 + 2), 16);
++        }
++        return out;
++    }
++
++    private static String sha256(byte[] b) throws Exception {
++        byte[] d = MessageDigest.getInstance("SHA-256").digest(b);
++        StringBuilder sb = new StringBuilder();
++        for (byte x : d) {
++            sb.append(String.format("%02x", x));
++        }
++        return sb.toString();
++    }
++}
+diff --git a/android/app/src/main/java/io/edremix/nhl98/LauncherActivity.java b/android/app/src/main/java/io/edremix/nhl98/LauncherActivity.java
+index 94fcf8d..e162801 100644
+--- a/android/app/src/main/java/io/edremix/nhl98/LauncherActivity.java
++++ b/android/app/src/main/java/io/edremix/nhl98/LauncherActivity.java
+@@ -22,7 +22,7 @@ public class LauncherActivity extends Activity {
+         int pad=(int)(24*getResources().getDisplayMetrics().density);box.setPadding(pad,pad,pad,pad);
+         ScrollView scroll=new ScrollView(this);scroll.addView(box);setContentView(scroll);
+         TextView title=new TextView(this);title.setText("NHL 98 SNES PC-Port by edremix");title.setTextSize(26);box.addView(title);
+-        TextView subtitle=new TextView(this);subtitle.setText(BuildConfig.BUNDLED_ROM ? "Android ARM64 - 1.1.0\nOriginal graphics / 4:3\n\nThe original NHL 98 (USA) ROM is included. The app verifies and prepares it automatically." : "Android ARM64 - 1.1.0\nOriginal graphics / 4:3\n\nSelect your original NHL 98 (USA) ROM to import a verified copy.");box.addView(subtitle);
++        TextView subtitle=new TextView(this);subtitle.setText(BuildConfig.BUNDLED_ROM ? "Android ARM64 - 1.3.0\nOriginal graphics / 4:3\n\nThe original NHL 98 (USA) ROM is included. The app verifies and prepares it automatically." : "Android ARM64 - 1.3.0\nOriginal graphics / 4:3\n\nSelect your original NHL 98 (USA) ROM to import a verified copy.");box.addView(subtitle);
+         status=new TextView(this);status.setPadding(0,pad,0,pad);box.addView(status);
+         choose=new Button(this);choose.setText("Select NHL 98 ROM");choose.setOnClickListener(v->{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("*/*");startActivityForResult(i,PICK_ROM);});box.addView(choose);
+         TextView displayLabel=new TextView(this);displayLabel.setText("Display format");box.addView(displayLabel);
+@@ -31,7 +31,7 @@ public class LauncherActivity extends Activity {
+         TextView audioLabel=new TextView(this);audioLabel.setText("Audio buffering");box.addView(audioLabel);
+         Spinner audio=new Spinner(this);audio.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Stable (larger buffer)","Balanced (lower latency)"}));audio.setSelection(getPreferences(0).getBoolean("stable_audio",true)?0:1);box.addView(audio);
+         audio.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onNothingSelected(android.widget.AdapterView<?> parent){} public void onItemSelected(android.widget.AdapterView<?> parent,View view,int position,long id){getPreferences(0).edit().putBoolean("stable_audio",position==0).apply();}});
+-        play=new Button(this);play.setText("Play NHL 98");play.setOnClickListener(v->{try{DisplaySettings.write(new File(root(),"config.local.ini"),getPreferences(0).getBoolean("fill_screen",false),getPreferences(0).getBoolean("stable_audio",true));startActivity(new Intent(this,GameActivity.class));}catch(IOException e){status.setText("Could not save display/audio settings: "+e.getMessage());}});box.addView(play);
++        play=new Button(this);play.setText("Play NHL 98");play.setOnClickListener(v->{try{DisplaySettings.write(new File(root(),"config.local.ini"),getPreferences(0).getBoolean("fill_screen",false),getPreferences(0).getBoolean("stable_audio",true));Intent game=new Intent(this,GameActivity.class);String session=getIntent().getStringExtra("RL_SESSION");if(session!=null)game.putExtra("RL_SESSION",session);startActivity(game);}catch(IOException e){status.setText("Could not save display/audio settings: "+e.getMessage());}});box.addView(play);
+         Button help=new Button(this);help.setText("Installation and controls");help.setOnClickListener(v->{try(InputStream in=getAssets().open(BuildConfig.BUNDLED_ROM ? "BUNDLED-GUIDE.txt" : "GUIDE.txt")){ByteArrayOutputStream b=new ByteArrayOutputStream();byte[] buf=new byte[4096];int n;while((n=in.read(buf))>0)b.write(buf,0,n);TextView text=new TextView(this);text.setPadding(24,16,24,16);text.setText(b.toString("UTF-8"));ScrollView s=new ScrollView(this);s.addView(text);new AlertDialog.Builder(this).setTitle("NHL 98 by edremix").setView(s).setPositiveButton("Close",null).show();}catch(Exception e){status.setText("Could not open guide.");}});box.addView(help);
+         TextView savesLabel=new TextView(this);savesLabel.setText("Saved games and backups");box.addView(savesLabel);
+         exportSaves=new Button(this);exportSaves.setText("Export saved games");exportSaves.setOnClickListener(v->chooseSaveExport());box.addView(exportSaves);
+diff --git a/src/game_rtl.c b/src/game_rtl.c
+index 1373606..0e775a6 100644
+--- a/src/game_rtl.c
++++ b/src/game_rtl.c
+@@ -33,6 +33,7 @@
+  */
+
+ #include "game_rtl.h"
++#include "nhl98_achievements.h"
+
+ #include "beam_frame_driver.h"
+ #include "common_rtl.h"
+@@ -92,6 +93,11 @@ void GameSessionReset(void)
+     diagnostic_frame = 0;
+ }
+
++static void AchievementStateLoaded(uint32 version) {
++    snes_beam_frame_driver_state_loaded(version);
++    Nhl98AchievementsStateLoaded();
++}
++
+ const RtlGameInfo kGameInfo = {
+     .title = "nhl98",
+     .initialize = NULL,
+@@ -102,7 +108,7 @@ const RtlGameInfo kGameInfo = {
+     .hardware_reset = &GameSessionReset,
+     .state_save_extra = &snes_beam_frame_driver_state_save,
+     .state_load_extra = &snes_beam_frame_driver_state_load,
+-    .on_state_loaded = &snes_beam_frame_driver_state_loaded,
++    .on_state_loaded = &AchievementStateLoaded,
+     .snapshot_guard_identity = &snes_beam_frame_driver_state_identity,
+     .snapshot_preflight = &snes_beam_frame_driver_state_preflight,
+ };
+diff --git a/src/main.c b/src/main.c
+index 2a4d9f5..9bf64a3 100644
+--- a/src/main.c
++++ b/src/main.c
+@@ -27,6 +27,7 @@
+
+ #include "host_main.h"
+ #include "game_rtl.h"
++#include "nhl98_achievements.h"
+ #include "snes_rewind.h"
+ static void AndroidPerformanceDefaults(void){snes_rewind_set_defaults(false,6,6);}
+ #include "snesrecomp_rom_identity.h"  /* generated from rom_identity.txt */
+@@ -74,6 +75,7 @@ static const char kReleaseDefaultConfig[] =
+ #include "audio_trace.h"
+ #include <stdio.h>
+ static void AndroidAudioDiagnostics(const SnesDesktopHostFrameStats *frame) {
++  Nhl98AchievementsFrame();
+   static unsigned first_frame;
+   if(frame->frame==1u) first_frame=0;
+   if (!first_frame || frame->frame % 60u == 0u) {
+@@ -94,6 +96,8 @@ static void AndroidAudioDiagnostics(const SnesDesktopHostFrameStats *frame) {
+ }
+ static const SnesDesktopHostGame kGameHost = {
+     .default_config_ini = kReleaseDefaultConfig,
++    .on_rom_loaded = Nhl98AchievementsInit,
++    .on_shutdown = Nhl98AchievementsShutdown,
+     .after_config = AndroidPerformanceDefaults,
+     .after_run_frame = AndroidAudioDiagnostics,
+     .display_name        = "NHL 98",
+@@ -116,5 +120,6 @@ static const SnesDesktopHostGame kGameHost = {
+ #endif
+ int main(int argc, char **argv)
+ {
++    Nhl98AchievementsArguments(argc,argv);
+     return snesrecomp_desktop_main(&kGameHost, argc, argv);
+ }
+diff --git a/src/nhl98_achievement_state.c b/src/nhl98_achievement_state.c
+new file mode 100644
+index 0000000..8dc74f3
+--- /dev/null
++++ b/src/nhl98_achievement_state.c
+@@ -0,0 +1,106 @@
++#include "nhl98_achievement_state.h"
++#include <string.h>
++static unsigned word(const uint8_t *r,unsigned a){return r[a]|((unsigned)r[a+1]<<8);}
++void nhl98_achievement_reset(Nhl98AchievementState *s,int loaded){memset(s,0,sizeof(*s));s->blocked=loaded!=0;}
++static void reset_match(Nhl98AchievementState *s,int blocked){Nhl98PlayoffPending pending=s->playoff;nhl98_achievement_reset(s,blocked);s->playoff=pending;}
++/* Guest playoff completion routine finds the winning team in this 16-team
++   list and increments its series-won byte. Slot bank 30/31 maps to 0/0x2000. */
++static int rounds(const uint8_t *r,const uint8_t *sr,size_t n,unsigned team,unsigned *value,unsigned *slot,unsigned *fingerprint){
++ unsigned ids=0,hash=2166136261u,index=99,i,off;
++ *slot=word(r,0x2024);if(!sr||n<0x4000||*slot>1)return 0;off=*slot*0x2000;
++ for(i=0;i<16;i++){
++  unsigned id=sr[off+0x1bbd + i];if(id>=26||(ids&(1u<<id)))return 0;
++  ids|=1u<<id;hash=(hash^id)*16777619u;if(id==team)index=i;
++ }
++ if(index==99)return 0;*value=sr[off+0x1e8d + index];*fingerprint=hash;
++ return *value<=4;
++}
++static int clinch_game(const uint8_t *r,const uint8_t *sr,size_t n,unsigned side){
++ unsigned slot=word(r,0x2024),record=0x10000 + word(r,0x2bf0),index,wins;
++ if(!sr||n<0x4000||slot>1)return 0;
++ if(!sr[0x3ec7])return 1; /* single-game playoff series */
++ if(record+0x3a>0x20000)return 0;
++ if(word(r,record+2)!=word(r,0x17f2)||word(r,record+4)!=word(r,0x17f0))return 0;
++ index=word(r,record+0x38);if(index>=15)return 0;
++ wins=sr[slot*0x2000 + 0x1e7e + index];
++ return ((wins>>(side?4:0))&15)==3&&((wins>>(side?0:4))&15)<4;
++}
++static unsigned playoff_poll(Nhl98AchievementState *s,const uint8_t *r,const uint8_t *sr,size_t n){
++ unsigned value,slot,hash,result=0;Nhl98PlayoffPending *q=&s->playoff;
++ if(!q->active)return 0;
++ if(word(r,0x187f)!=3||!rounds(r,sr,n,q->team,&value,&slot,&hash)||slot!=q->slot||hash!=q->fingerprint){return 0;}
++ if(value==q->before+1){result=NHL98_ROUND_1<<q->before;q->active=0;}
++ else if(value!=q->before)q->active=0;
++ return result;
++}
++unsigned nhl98_achievement_step_full(Nhl98AchievementState *s,const uint8_t *r,size_t n,const uint8_t *sr,size_t sn){
++ unsigned score[2],teams[2],roster[5],human[2]={0,0},period,time,duration,side,i,result,mode,records;
++ if(!r||n!=0x20000){nhl98_achievement_reset(s,1);return 0;}
++ result=playoff_poll(s,r,sr,sn);mode=word(r,0x187f);
++ /* USA 03cad2d2: normal exhibition and actual playoff games, never season
++    simulations, demos, shootouts or skills modes. Keep pending clinches while
++    the guest moves from a finished game into the playoff results UI. */
++ if(!((mode==0&&word(r,0x1870)==11)||(mode==3&&word(r,0x1870)==3))){reset_match(s,0);return result;}
++ score[0]=word(r,0x12ce);score[1]=word(r,0x12d0);teams[0]=word(r,0x17f0);teams[1]=word(r,0x17f2);
++ period=word(r,0x1128);time=word(r,0x112a);duration=word(r,0x17da);records=word(r,0x20e8);
++ for(i=0;i<5;i++){
++  roster[i]=word(r,0x17dc + i*2);
++  if(roster[i]==1)human[0]++;else if(roster[i]==2)human[1]++;
++  else if(roster[i]>3){reset_match(s,s->blocked||s->have_previous);return result;}
++ }
++ if((human[0]!=0)==(human[1]!=0)||teams[0]>=26||teams[1]>=26||teams[0]==teams[1]||period>4||
++    score[0]>99||score[1]>99||!duration||duration>1200||time>1200){reset_match(s,s->blocked||s->have_previous);return result;}
++ side=human[0]?0:1;
++ if(s->have_previous&&(s->side!=side||s->mode!=mode||memcmp(s->teams,teams,sizeof(teams))||memcmp(s->roster,roster,sizeof(roster))))reset_match(s,1);
++ if(s->have_previous&&s->finished&&period==0&&!score[0]&&!score[1])reset_match(s,0);
++ if(s->have_previous){
++  int d0=(int)score[0]-(int)s->score[0],d1=(int)score[1]-(int)s->score[1];
++  int orderly=period==s->period||period==s->period+1||(s->period==2&&period==4);
++  if(!orderly||d0<0||d1<0||d0+d1>1){s->eligible=0;s->blocked=1;s->goal_pending=0;}
++  else{
++   if(s->period<4&&d0+d1==1){
++    s->goal_pending=0;
++    if((side==0?d0:d1)==1){
++     if(!s->goal_sent){result|=NHL98_FIRST_GOAL;s->goal_sent=1;}
++     s->goal_pending=1;s->goal_age=0;s->record_stable=0;s->record_before=s->record_count;
++     memcpy(s->goal_record_before,s->last_record,6);memcpy(s->goal_players,s->player_goals,sizeof(s->goal_players));
++    }
++   }
++   /* The authoritative six-byte goal record is written AFTER the scoreboard.
++      Wait at least two frame boundaries, so a partially written guest record
++      cannot look like an under-strength goal. Its strength byte is 2 + the
++      scoring side's player-count advantage; bit 7 identifies the away side. */
++   if(s->goal_pending&&++s->goal_age>=2&&records>=6&&records<=600&&records%6==0&&
++      (records==s->record_before+6||(records==600&&s->record_before==600&&memcmp(r+0x20ea + 594,s->goal_record_before,6)))){
++    const uint8_t *rec=r+0x20ea + records-6;unsigned strength=rec[2]&0x7f,scorer=rec[3];
++    if(!s->record_stable||memcmp(rec,s->candidate_record,6)){memcpy(s->candidate_record,rec,6);s->record_stable=1;}
++    else s->record_stable++;
++    int players_ok=(scorer<26||scorer==255)&&(rec[4]<26||rec[4]==255)&&(rec[5]<26||rec[5]==255)&&
++      (scorer==255||rec[4]!=scorer)&&(scorer==255||rec[5]!=scorer)&&(rec[4]==255||rec[4]!=rec[5]);
++    if(s->record_stable>=2&&players_ok&&(unsigned)(rec[2]>>7)==side&&strength<=4){
++     if(word(r,0x1887)==1){if(strength>2)result|=NHL98_POWER_PLAY;else if(strength<2)result|=NHL98_SHORT_HANDED;}
++     if(scorer<26&&s->goal_players[scorer]==2&&r[0x1436 + side*26+scorer]==3)result|=NHL98_HAT_TRICK;
++     s->goal_pending=0;
++    }
++   }
++   if(!s->finished&&s->eligible&&period==4&&s->period>=2&&(word(r,0x10ce)&0x40)&&score[side]>score[side^1]){
++    result|=NHL98_FIRST_WIN;if(!score[side^1])result|=NHL98_SHUTOUT;
++    if(s->fair_clean&&word(r,0x1887)==1&&!word(r,0x128a + side*2)&&!word(r,0x128e + side*2))result|=NHL98_FAIR_PLAY;
++    if(mode==3&&s->round_valid&&s->clinch_possible){s->playoff=(Nhl98PlayoffPending){1,teams[side],s->round_start,s->round_slot,s->round_fingerprint};result|=playoff_poll(s,r,sr,sn);}
++   }
++  }
++ }
++ if(!s->have_previous&&!s->blocked&&period==0&&!score[0]&&!score[1]&&time&&time<=duration&&duration-time<=2){
++  s->eligible=1;s->fair_clean=word(r,0x1887)==1&&!word(r,0x128a + side*2)&&!word(r,0x128e + side*2);
++  s->playoff.active=0;
++  if(mode==3)s->clinch_possible=clinch_game(r,sr,sn,side);
++  if(mode==3)s->round_valid=rounds(r,sr,sn,teams[side],&s->round_start,&s->round_slot,&s->round_fingerprint)&&s->round_start<4;
++ }
++ if(word(r,0x1887)!=1||word(r,0x128a + side*2)||word(r,0x128e + side*2))s->fair_clean=0;
++ if(period==4&&(word(r,0x10ce)&0x40))s->finished=1;
++ s->have_previous=1;s->side=side;s->period=period;s->mode=mode;s->record_count=records;
++ for(i=0;i<26;i++)s->player_goals[i]=r[0x1436 + side*26+i];
++ if(records>=6&&records<=600&&records%6==0)memcpy(s->last_record,r+0x20ea + records-6,6);
++ memcpy(s->score,score,sizeof(score));memcpy(s->teams,teams,sizeof(teams));memcpy(s->roster,roster,sizeof(roster));return result;
++}
++unsigned nhl98_achievement_step(Nhl98AchievementState *s,const uint8_t *ram,size_t size){return nhl98_achievement_step_full(s,ram,size,NULL,0);}
+diff --git a/src/nhl98_achievement_state.h b/src/nhl98_achievement_state.h
+new file mode 100644
+index 0000000..1d10f8a
+--- /dev/null
++++ b/src/nhl98_achievement_state.h
+@@ -0,0 +1,22 @@
++#ifndef NHL98_ACHIEVEMENT_STATE_H
++#define NHL98_ACHIEVEMENT_STATE_H
++#include <stdint.h>
++#include <stddef.h>
++enum { NHL98_FIRST_GOAL=1, NHL98_FIRST_WIN=2, NHL98_SHUTOUT=4,
++ NHL98_HAT_TRICK=8,NHL98_POWER_PLAY=16,NHL98_SHORT_HANDED=32,NHL98_FAIR_PLAY=64,
++ NHL98_ROUND_1=128,NHL98_ROUND_2=256,NHL98_ROUND_3=512,NHL98_CUP=1024 };
++typedef struct Nhl98PlayoffPending {
++ unsigned active,team,before,slot,fingerprint;
++} Nhl98PlayoffPending;
++typedef struct Nhl98AchievementState {
++ unsigned have_previous,eligible,goal_sent,finished,blocked;
++ unsigned side,period,score[2],teams[2],roster[5],mode;
++ unsigned fair_clean,round_start,round_valid,clinch_possible,round_slot,round_fingerprint;
++ unsigned goal_pending,goal_age,record_before,record_count,record_stable,player_goals[26],goal_players[26];
++ uint8_t last_record[6],goal_record_before[6],candidate_record[6];
++ Nhl98PlayoffPending playoff;
++} Nhl98AchievementState;
++void nhl98_achievement_reset(Nhl98AchievementState *s,int loaded_state);
++unsigned nhl98_achievement_step(Nhl98AchievementState *s,const uint8_t *ram,size_t size);
++unsigned nhl98_achievement_step_full(Nhl98AchievementState *s,const uint8_t *ram,size_t size,const uint8_t *sram,size_t sram_size);
++#endif
+diff --git a/src/nhl98_achievements.c b/src/nhl98_achievements.c
+new file mode 100644
+index 0000000..4573a16
+--- /dev/null
++++ b/src/nhl98_achievements.c
+@@ -0,0 +1,65 @@
++#include "nhl98_achievements.h"
++#include "nhl98_achievement_state.h"
++#include "rl_achievements.h"
++#include "common_rtl.h"
++#include "crc32.h"
++#include "mod_runtime.h"
++#include <string.h>
++#include <stdlib.h>
++#include <stdio.h>
++#ifndef SNES_GAME_VERSION
++#define SNES_GAME_VERSION "dev"
++#endif
++extern uint8_t g_ram[0x20000];
++static Nhl98AchievementState state;
++static int ready,scripted,mods_checked,diagnostics;
++static unsigned diagnostic_frame;
++void Nhl98AchievementsArguments(int argc,char **argv) {
++  int i;for(i=1;i<argc;i++)if(!strcmp(argv[i],"--script"))scripted=1;
++}
++static uint32_t read_ram(uint32_t address,uint8_t *buffer,uint32_t count,void *ud) {
++  (void)ud;
++  if(address>=0x20000 || count>0x20000 - address)return 0;
++  memcpy(buffer,g_ram+address,count);return count;
++}
++void Nhl98AchievementsInit(const uint8_t *rom,size_t size) {
++  /* Standalone explicit-ROM startup can warn and continue on a different ROM.
++     Never apply this game's achievement map to that unsupported image. */
++  if(size!=2097152 || crc32_compute(rom,size)!=0x03cad2d2)return;
++  mods_checked=0;diagnostics=getenv("NHL98_ACH_DIAGNOSTICS")!=NULL;diagnostic_frame=0;
++  nhl98_achievement_reset(&state,0);
++  rl_ach_set_info("nhl98-snes-pc-port",SNES_GAME_VERSION);
++  rl_ach_init("snes",read_ram,NULL);ready=1;
++  if(scripted)rl_ach_casual("input_script");
++}
++void Nhl98AchievementsStateLoaded(void) {
++  /* Run-ahead/rollback restores speculative frames, not a player save load. */
++  if(RtlIsRollbackLoad())return;
++  nhl98_achievement_reset(&state,1);
++  if(ready){rl_ach_save_loaded();rl_ach_casual("save_state");}
++}
++void Nhl98AchievementsFrame(void) {
++  unsigned events;char mods[32]={0};
++  if(!ready)return;
++  if(!mods_checked){
++    mods_checked=1;
++    snes_mod_runtime_effective_set_c(mods,sizeof(mods));
++    if(strcmp(mods,"(none)\n")!=0)rl_ach_casual("mods");
++  }
++  rl_ach_frame();
++  events=nhl98_achievement_step_full(&state,g_ram,0x20000,g_sram,(size_t)g_sram_size);
++  if(diagnostics&&((++diagnostic_frame%60)==0||events))
++    fprintf(stderr,"[nhl-ach] f=%u eligible=%u round_valid=%u round_start=%u slot=%u pending=%u team=%u sr_size=%d progress=%u phase=%u mode=%u events=%u\n",diagnostic_frame,state.eligible,state.round_valid,state.round_start,state.round_slot,state.playoff.active,state.playoff.team,g_sram_size,g_sram&&g_sram_size>=0x4000?g_sram[0x1e8e]:999,g_ram[0x1870],g_ram[0x187f],events);
++  if(events&NHL98_FIRST_GOAL)rl_ach_event("nhl98_first_goal");
++  if(events&NHL98_FIRST_WIN)rl_ach_event("nhl98_first_win");
++  if(events&NHL98_SHUTOUT)rl_ach_event("nhl98_shutout_win");
++  if(events&NHL98_HAT_TRICK)rl_ach_event("nhl98_hat_trick");
++  if(events&NHL98_POWER_PLAY)rl_ach_event("nhl98_power_play_goal");
++  if(events&NHL98_SHORT_HANDED)rl_ach_event("nhl98_short_handed_goal");
++  if(events&NHL98_FAIR_PLAY)rl_ach_event("nhl98_fair_play_win");
++  if(events&NHL98_ROUND_1)rl_ach_event("nhl98_playoff_round_1");
++  if(events&NHL98_ROUND_2)rl_ach_event("nhl98_playoff_round_2");
++  if(events&NHL98_ROUND_3)rl_ach_event("nhl98_playoff_round_3");
++  if(events&NHL98_CUP)rl_ach_event("nhl98_stanley_cup");
++}
++void Nhl98AchievementsShutdown(void){if(ready)rl_ach_shutdown();ready=0;}
+diff --git a/src/nhl98_achievements.h b/src/nhl98_achievements.h
+new file mode 100644
+index 0000000..a83de18
+--- /dev/null
++++ b/src/nhl98_achievements.h
+@@ -0,0 +1,10 @@
++#ifndef NHL98_ACHIEVEMENTS_H
++#define NHL98_ACHIEVEMENTS_H
++#include <stddef.h>
++#include <stdint.h>
++void Nhl98AchievementsInit(const uint8_t *rom,size_t size);
++void Nhl98AchievementsFrame(void);
++void Nhl98AchievementsStateLoaded(void);
++void Nhl98AchievementsShutdown(void);
++void Nhl98AchievementsArguments(int argc,char **argv);
++#endif

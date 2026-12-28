@@ -1,0 +1,848 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 2728073..8a9ee9e 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -88,7 +88,7 @@ target_include_directories(NHL98Recomp PRIVATE
+ target_link_libraries(NHL98Recomp PRIVATE ${SNESRECOMP_RUNNER_LIBRARIES})
+ target_compile_definitions(NHL98Recomp PRIVATE
+     SNES_GAME_VERSION="${SNESRECOMP_BUILD_VERSION}"
+-    SNES_GAME_TITLE="NHL 98 - Release 1.0"
++    SNES_GAME_TITLE="NHL 98 - Release 1.3.2"
+ )
+ snesrecomp_target_sdl(NHL98Recomp)
+
+@@ -112,3 +112,11 @@ snesrecomp_target_rom_cache(NHL98Recomp)
+ if(WIN32)
+   target_sources(NHL98Recomp PRIVATE src/release_version.rc)
+ endif()
++
++# RecompAchievements SDK pinned to 3b95f14d195a56e24cc12608d52b408398bd561a.
++set(RL_ACH_RETROACHIEVEMENTS OFF CACHE BOOL "Separate service not enabled" FORCE)
++add_subdirectory(third_party/recomp-achievements/sdk)
++target_sources(NHL98Recomp PRIVATE src/nhl98_achievement_state.c src/nhl98_achievements.c)
++target_link_libraries(NHL98Recomp PRIVATE rl_achievements)
++add_executable(nhl98_achievements_test src/nhl98_achievement_state.c src/nhl98_achievements_test.c)
++target_include_directories(nhl98_achievements_test PRIVATE src)
+diff --git a/VERSION b/VERSION
+index 6d7de6e..d5e98f7 100644
+--- a/VERSION
++++ b/VERSION
+@@ -1 +1 @@
+-1.0.2
++1.3.2
+\ No newline at end of file
+diff --git a/mods/preloaded/README.md b/mods/preloaded/README.md
+new file mode 100644
+index 0000000..cdaeb39
+--- /dev/null
++++ b/mods/preloaded/README.md
+@@ -0,0 +1,3 @@
++This folder is the title's preloaded mod catalog. It is intentionally empty in
++the public source build. Add reviewed `.snesmod` packages here only when they
++are meant to ship enabled or disabled with a future release.
+diff --git a/snesrecomp/host/snesrecomp_codegen_host.c b/snesrecomp/host/snesrecomp_codegen_host.c
+index 13040e4..ca4a146 100644
+--- a/snesrecomp/host/snesrecomp_codegen_host.c
++++ b/snesrecomp/host/snesrecomp_codegen_host.c
+@@ -16,6 +16,11 @@
+ #include <stdlib.h>
+ #include <string.h>
+
++static int managed_by_recomplauncher(void) {
++    const char *value = getenv("RECOMPLAUNCHER");
++    return value && strcmp(value, "1") == 0;
++}
++
+ #if defined(_WIN32)
+ #  include <windows.h>
+ #else
+@@ -749,6 +754,10 @@ static int host_toolchain_is_ready(void) {
+ static int host_ensure_toolchain_with_progress(
+     int download, const char* zip_path, char* err_msg, size_t err_cap,
+     RecompLauncherCPrepareProgressFn on_progress, void* progress_ctx) {
++    if (managed_by_recomplauncher()) {
++        snprintf(err_msg, err_cap, "RecompLauncher keeps this up to date.");
++        return 0;
++    }
+     char why[256];
+     const int force = (download == 2);
+     if (!force && resolve_tools(why, sizeof(why)))
+@@ -814,6 +823,7 @@ static int version_cmp(const char* a, const char* b) {
+
+ static int host_toolchain_update_available(char* local_ver, size_t local_cap,
+                                            char* remote_ver, size_t remote_cap) {
++    if (managed_by_recomplauncher()) return 0;
+     local_ver[0] = '\0';
+     remote_ver[0] = '\0';
+     activate_toolchain();
+@@ -1443,6 +1453,10 @@ static int host_rebuild_game(const char* rom_path, char* out_exe_path,
+                              size_t out_cap, char* err_msg, size_t err_cap,
+                              RecompLauncherCPrepareProgressFn on_progress,
+                              void* progress_ctx) {
++    if (managed_by_recomplauncher()) {
++        snprintf(err_msg, err_cap, "RecompLauncher keeps this up to date.");
++        return 0;
++    }
+     (void)rom_path;
+     g_relaunch_is_helper = 0;
+     if (!g_ready || !g_build_dir[0]) {
+@@ -1655,6 +1669,7 @@ static void handoff_to_rebuilt_or_return(void) {
+ #endif /* SNESRECOMP_SETUP_HOST */
+
+ void snesrecomp_codegen_host_relaunch_or_exit(const char* rom_path) {
++    if (managed_by_recomplauncher()) return;
+     char exe[512];
+     if (!recomp_launcher_relaunch_exe(exe, sizeof(exe)) || !exe[0]) {
+         fprintf(stderr, "snesrecomp-codegen: relaunch requested but no path\n");
+@@ -1732,6 +1747,7 @@ void snesrecomp_codegen_host_autowire(RecompLauncherCGameInfo* gi,
+
+ void snesrecomp_codegen_host_apply(RecompLauncherCGameInfo* gi,
+                                    const SnesrecompCodegenHostConfig* cfg) {
++    if (managed_by_recomplauncher()) return;
+     if (!gi || !cfg || !cfg->cmake_target || !cfg->exe_basename)
+         return;
+
+diff --git a/snesrecomp/runner/src/desktop/host_main.c b/snesrecomp/runner/src/desktop/host_main.c
+index 55057c1..5cbad14 100644
+--- a/snesrecomp/runner/src/desktop/host_main.c
++++ b/snesrecomp/runner/src/desktop/host_main.c
+@@ -204,7 +204,7 @@ static uint8_t g_my_pixels[kPpuBufWidth * 4 * 240];
+ extern uint8_t g_ram[0x20000];
+
+ enum {
+-  kDefaultFullscreen = 0,
++  kDefaultFullscreen = 1,
+   kMaxWindowScale = 10,
+   kDefaultFreq = 44100,
+   kDefaultChannels = 2,
+@@ -3109,7 +3109,8 @@ static void LauncherSeed(RecompLauncherCSettings *ls, RecompLauncherCGameInfo *g
+ #if defined(SNESRECOMP_HOST_HAS_CODEGEN)
+   /* Wire "Generate & rebuild…". No-ops when the SDK, CMake or the build
+    * tree is absent, which is the normal state of a shipped build. */
+-  if (!in_session)
++  const char *managed = getenv("RECOMPLAUNCHER");
++  if (!in_session && !(managed && strcmp(managed, "1") == 0))
+     snesrecomp_codegen_host_autowire(gi, gi->name);
+ #endif
+   if (game->configure_launcher) game->configure_launcher(gi);
+@@ -3430,7 +3431,7 @@ int snesrecomp_desktop_main(const SnesDesktopHostGame *game, int argc, char **ar
+    * having to dismiss a popup first. */
+   SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
+ #endif
+-  atexit(post_mortem_atexit);
++  /* Register after optional launcher data-path validation below. */
+   /* MinGW's unbuffered formatted output can issue a write for each character.
+    * An inherited Windows write-through log handle then turns a single line
+    * into seconds of synchronous disk I/O. Batch the formatting; breadcrumbs
+@@ -3440,6 +3441,7 @@ int snesrecomp_desktop_main(const SnesDesktopHostGame *game, int argc, char **ar
+   setvbuf(stdout, stdout_buffer, _IOFBF, sizeof(stdout_buffer));
+   setvbuf(stderr, stderr_buffer, _IOFBF, sizeof(stderr_buffer));
+   host_report_init(game->display_name, build_version);
++  const char *launcher_data = getenv("RECOMPLAUNCHER_DATA");
+   /* ARM the backwards watcher BEFORE any recompiled code runs. Without
+    * this, the trace ring records but no tripwires fire. Heap-allocate the
+    * cpu trace ring before any tripwire arms (override the size via
+@@ -3466,6 +3468,14 @@ int snesrecomp_desktop_main(const SnesDesktopHostGame *game, int argc, char **ar
+   if (args.help) { snesrecomp_host_args_usage(program_path, NULL); return 0; }
+   if (!snesrecomp_host_args_reject_unknown(argc, argv, program_path, NULL))
+     return 2;
++  if (snesrecomp_anchor_to_data_dir() < 0) return 2;
++  if (launcher_data && *launcher_data) {
++    host_report_set_output_directory(launcher_data);
++    MkDir("mods");
++    MkDir("mods/preloaded");
++    MkDir("mods/preloaded/packages");
++  }
++  atexit(post_mortem_atexit);
+   argc--, argv++;
+   const int force_launcher = args.force_launcher;
+   const int no_launcher = args.no_launcher;
+@@ -3496,6 +3506,12 @@ int snesrecomp_desktop_main(const SnesDesktopHostGame *game, int argc, char **ar
+   if (game->in_game_launcher) ConfigUseInGameLauncherDefaults();
+   /* Before parsing: default [GamepadMap] rows exist for each routed seat. */
+   ConfigSetPadSeats(HostConfiguredSeats());
++  /* RecompLauncher supplies a per-game config path under its data directory.
++   * On the first launch that file does not exist, so the adjacent config
++   * template (which carries the user-facing defaults) is not consulted.
++   * Seed the runtime default before parsing: an existing user's explicit
++   * Fullscreen=0 still wins, while a fresh launcher install starts borderless. */
++  g_config.fullscreen = 1;
+   ParseConfigFile(config_file);
+   g_active_config_file = config_file;
+   /* Local overrides (gitignored). Last parser to set a key wins. */
+@@ -3684,7 +3700,8 @@ int snesrecomp_desktop_main(const SnesDesktopHostGame *game, int argc, char **ar
+           return 0;
+         }
+ #if defined(SNESRECOMP_HOST_HAS_CODEGEN)
+-        if (act == RECOMP_LAUNCHER_RESULT_RELAUNCH) {
++        if (act == RECOMP_LAUNCHER_RESULT_RELAUNCH &&
++            !(getenv("RECOMPLAUNCHER") && strcmp(getenv("RECOMPLAUNCHER"), "1") == 0)) {
+           /* The player generated sources and rebuilt: this binary is stale.
+            * Does not return on success. */
+           snesrecomp_codegen_host_relaunch_or_exit(rom_path_buf);
+@@ -3842,7 +3859,9 @@ int snesrecomp_desktop_main(const SnesDesktopHostGame *game, int argc, char **ar
+   if (g_config.audio_samples <= 0 || ((g_config.audio_samples & (g_config.audio_samples - 1)) != 0))
+     g_config.audio_samples = kDefaultSamples;
+
+-  SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
++  const char *managed_input = getenv("RECOMPLAUNCHER");
++  SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS,
++              managed_input && strcmp(managed_input, "1") == 0 ? "0" : "1");
+
+   // set up SDL
+   SDL_SetMainReady();
+@@ -5239,7 +5258,7 @@ static const char kDefaultConfigIniContent[] =
+   "WindowSize = Auto\n"
+   "\n"
+   "# Fullscreen mode (0=windowed, 1=desktop fullscreen, 2=fullscreen w/mode change)\n"
+-  "Fullscreen = 0\n"
++  "Fullscreen = 1\n"
+   "\n"
+   "# Window scale (1=100%, 2=200%, 3=300%, etc.)\n"
+   "WindowScale = 3\n"
+diff --git a/snesrecomp/runner/src/desktop/mmx_config.c b/snesrecomp/runner/src/desktop/mmx_config.c
+index 0ca885b..98fbe90 100644
+--- a/snesrecomp/runner/src/desktop/mmx_config.c
++++ b/snesrecomp/runner/src/desktop/mmx_config.c
+@@ -890,6 +890,7 @@ static int CfgLineIsKey(const char *line, const char *key) {
+ }
+
+ void WriteConfigFile(const char *filename) {
++  char window_size[32];
+   if (filename == NULL)
+     filename = "config.ini";
+
+@@ -898,7 +899,9 @@ void WriteConfigFile(const char *filename) {
+     { "Graphics", "Mode7Scale" },
+     { "Graphics", "Mode7Supersample" },
+     { "Graphics", "WindowScale" },
++    { "Graphics", "WindowSize" },
+     { "Graphics", "Fullscreen" },
++    { "Graphics", "IgnoreAspectRatio" },
+     { "Graphics", "DisplayAspect" },
+     { "Graphics", "OutputMethod" },
+     { "Graphics", "LinearFiltering" },
+@@ -934,12 +937,20 @@ void WriteConfigFile(const char *filename) {
+     { "KeyMap",     "VolumeDown" },
+   };
+   const int N = (int)countof(kvs);
++  if (g_config.window_width > 0 && g_config.window_height > 0)
++    snprintf(window_size, sizeof(window_size), "%dx%d",
++             g_config.window_width, g_config.window_height);
++  else
++    snprintf(window_size, sizeof(window_size), "Auto");
+   CfgSet(kvs, N, "Graphics", "Mode7Enabled", "%d", g_config.mode7.enabled);
+   CfgSet(kvs, N, "Graphics", "Mode7Scale", "%u", g_config.mode7.scale);
+   CfgSet(kvs, N, "Graphics", "Mode7Supersample", "%u", g_config.mode7.supersample);
+   CfgSet(kvs, N, "Graphics", "WindowScale", "%d",
+          g_config.window_scale ? g_config.window_scale : 3);
++  CfgSet(kvs, N, "Graphics", "WindowSize", "%s", window_size);
+   CfgSet(kvs, N, "Graphics", "Fullscreen", "%d", (int)g_config.fullscreen);
++  CfgSet(kvs, N, "Graphics", "IgnoreAspectRatio", "%d",
++         g_config.ignore_aspect_ratio ? 1 : 0);
+   CfgSet(kvs, N, "Graphics", "DisplayAspect", "%s",
+          SnesDisplayAspect_Name(g_config.display_aspect));
+   CfgSet(kvs, N, "Graphics", "OutputMethod", "%s",
+diff --git a/snesrecomp/runner/src/host_paths.c b/snesrecomp/runner/src/host_paths.c
+index 216a8ff..c713a07 100644
+--- a/snesrecomp/runner/src/host_paths.c
++++ b/snesrecomp/runner/src/host_paths.c
+@@ -155,7 +155,34 @@ static int dir_is_writable(const char *dir) {
+     return 1;
+ }
+
++int snesrecomp_data_dir_path(const char *leaf, char *out, size_t max_len) {
++    const char *data = getenv("RECOMPLAUNCHER_DATA");
++    if (!data || !*data || !leaf || !out || !max_len) return 0;
++    int n = snprintf(out, max_len, "%s/%s", data, leaf);
++    return n >= 0 && n < (int)max_len;
++}
++
++int snesrecomp_anchor_to_data_dir(void) {
++    const char *data = getenv("RECOMPLAUNCHER_DATA");
++    if (!data || !*data) return 0;
++    /* RecompLauncher creates an absolute data directory before starting us. */
++#ifdef _WIN32
++    int absolute = (strlen(data) > 2 && data[1] == ':' &&
++                    (data[2] == '/' || data[2] == '\\')) ||
++                   (data[0] == '\\' && data[1] == '\\');
++#else
++    int absolute = data[0] == '/';
++#endif
++    if (!absolute || strlen(data) > 400 || snesrecomp_chdir(data) != 0) {
++        fprintf(stderr, "Invalid or unavailable RECOMPLAUNCHER_DATA directory.\n");
++        return -1;
++    }
++    return 1;
++}
++
+ int snesrecomp_anchor_to_exe_dir(void) {
++    int data = snesrecomp_anchor_to_data_dir();
++    if (data) return data > 0;
+     char dir[1024];
+     get_exe_dir(dir, sizeof(dir));
+     if (dir[0] == '.' &&
+diff --git a/snesrecomp/runner/src/host_paths.h b/snesrecomp/runner/src/host_paths.h
+index 0c108ee..d4a5899 100644
+--- a/snesrecomp/runner/src/host_paths.h
++++ b/snesrecomp/runner/src/host_paths.h
+@@ -46,6 +46,11 @@ int snesrecomp_exe_basename(char *out, size_t max_len);
+  */
+ int snesrecomp_anchor_to_exe_dir(void);
+
++/* Optional launcher data directory. 0: unset, 1: selected, -1: invalid.
++ * An invalid requested directory must never fall back to another location. */
++int snesrecomp_anchor_to_data_dir(void);
++int snesrecomp_data_dir_path(const char *leaf, char *out, size_t max_len);
++
+ #ifdef __cplusplus
+ }
+ #endif
+diff --git a/snesrecomp/runner/src/host_report.c b/snesrecomp/runner/src/host_report.c
+index b00663d..7306f1b 100644
+--- a/snesrecomp/runner/src/host_report.c
++++ b/snesrecomp/runner/src/host_report.c
+@@ -97,6 +97,7 @@ static char g_game_name[64]     = "unknown";
+ static char g_build_version[64] = "dev";
+ static char g_fatal_msg[512];
+ static char g_output_directory[512] = ".";
++static FILE *g_launcher_log;
+ static int  g_has_fatal;
+
+ /* ── Lock (lazy-init, same pattern as post_mortem.c) ────────────────── */
+@@ -174,6 +175,15 @@ void host_report_init(const char *game_name, const char *build_version) {
+ void host_report_set_output_directory(const char *directory) {
+     if (!directory || !directory[0]) return;
+     snprintf(g_output_directory, sizeof(g_output_directory), "%s", directory);
++    const char *managed = getenv("RECOMPLAUNCHER");
++    if (managed && strcmp(managed, "1") == 0 && !g_launcher_log) {
++        char current[512], previous[512];
++        snprintf(current, sizeof(current), "%s/session.log", directory);
++        snprintf(previous, sizeof(previous), "%s/session.previous.log", directory);
++        remove(previous);
++        rename(current, previous);
++        g_launcher_log = fopen(current, "w");
++    }
+ }
+
+ static void breadcrumb_v(const char *fmt, va_list ap) {
+@@ -192,6 +202,10 @@ static void breadcrumb_v(const char *fmt, va_list ap) {
+      * writes on Windows. Keep boot/fatal breadcrumbs visible immediately. */
+     fflush(stdout);
+     fflush(stderr);
++    if (g_launcher_log) {
++        fprintf(g_launcher_log, "[host] %s\n", msg);
++        fflush(g_launcher_log);
++    }
+ }
+
+ void host_report_breadcrumb(const char *fmt, ...) {
+diff --git a/snesrecomp/runner/src/keybinds.c b/snesrecomp/runner/src/keybinds.c
+index 7844388..494177f 100644
+--- a/snesrecomp/runner/src/keybinds.c
++++ b/snesrecomp/runner/src/keybinds.c
+@@ -5,6 +5,7 @@
+  * defaults when missing. Edit and restart to apply.
+  */
+ #include "keybinds.h"
++#include "host_paths.h"
+
+ #include <stdio.h>
+ #include <string.h>
+@@ -144,6 +145,7 @@ static const char *scancode_to_name(SDL_Scancode sc) {
+ static char s_ini_path[512] = {0};
+
+ static void derive_ini_path(const char *exe_path) {
++    if (snesrecomp_data_dir_path("keybinds.ini", s_ini_path, sizeof(s_ini_path))) return;
+ #if defined(__linux__)
+     /* Match host_paths.c: argv[0] names the read-only AppImage payload,
+      * while APPIMAGE names the file beside the launcher's writable settings. */
+diff --git a/snesrecomp/runner/src/launcher.c b/snesrecomp/runner/src/launcher.c
+index 09958c0..5154d0b 100644
+--- a/snesrecomp/runner/src/launcher.c
++++ b/snesrecomp/runner/src/launcher.c
+@@ -12,6 +12,7 @@
+ #include "rom_image_verify.h"
+
+ #include <stdio.h>
++#include <stdlib.h>
+ #include <string.h>
+ #include <stdint.h>
+
+@@ -132,6 +133,8 @@ static int validate_identity(const char *path, int positional,
+         return 0;
+     /* Positional validators preserve the historical warning-and-continue
+      * behavior for explicit command-line overrides. */
++    const char *managed = getenv("RECOMPLAUNCHER");
++    if (managed && strcmp(managed, "1") == 0) return 0;
+     if (positional) {
+         fprintf(stderr, "[Launcher] Warning: continuing anyway with an "
+                         "unverified ROM\n");
+diff --git a/snesrecomp/runner/src/launcher_cache.c b/snesrecomp/runner/src/launcher_cache.c
+index b425c72..ba34e45 100644
+--- a/snesrecomp/runner/src/launcher_cache.c
++++ b/snesrecomp/runner/src/launcher_cache.c
+@@ -6,7 +6,8 @@
+ #include <string.h>
+
+ static void rom_cache_path(char *out, size_t max_len) {
+-    if (!snesrecomp_exe_dir_path("rom.cfg", out, max_len))
++    if (!snesrecomp_data_dir_path("rom.cfg", out, max_len) &&
++        !snesrecomp_exe_dir_path("rom.cfg", out, max_len))
+         snprintf(out, max_len, "rom.cfg");
+ }
+
+diff --git a/snesrecomp/runner/src/snes/tier2_capture.c b/snesrecomp/runner/src/snes/tier2_capture.c
+index f3f1709..1001826 100644
+--- a/snesrecomp/runner/src/snes/tier2_capture.c
++++ b/snesrecomp/runner/src/snes/tier2_capture.c
+@@ -223,9 +223,13 @@ static void init_paths(const char *title) {
+         }
+     } else {
+         char root[PATH_CAP], dir[PATH_CAP];
+-        const char *base = getenv("SNESRECOMP_COVERAGE_DIR");
+-        if (base && *base) snprintf(root, sizeof root, "%s", base);
+-        else {
++        const char *base = getenv("RECOMPLAUNCHER_DATA");
++        if (base && *base) {
++            if (snprintf(root, sizeof root, "%s/cache", base) >= (int)sizeof root) goto bad_path;
++        } else {
++          base = getenv("SNESRECOMP_COVERAGE_DIR");
++          if (base && *base) snprintf(root, sizeof root, "%s", base);
++          else {
+ #ifdef _WIN32
+             base = getenv("LOCALAPPDATA");
+             snprintf(root, sizeof root, "%s%s", base && *base ? base : ".",
+@@ -238,6 +242,7 @@ static void init_paths(const char *title) {
+                 snprintf(root, sizeof root, "%s/.snesrecomp-coverage", base && *base ? base : ".");
+             }
+ #endif
++          }
+         }
+         if (enabled && capture_mkdir(root) && errno != EEXIST) goto bad_path;
+         if (snprintf(dir, sizeof dir, "%s/%s", root, id) >= (int)sizeof dir) goto bad_path;
+diff --git a/src/game_rtl.c b/src/game_rtl.c
+index 1373606..0e775a6 100644
+--- a/src/game_rtl.c
++++ b/src/game_rtl.c
+@@ -33,6 +33,7 @@
+  */
+
+ #include "game_rtl.h"
++#include "nhl98_achievements.h"
+
+ #include "beam_frame_driver.h"
+ #include "common_rtl.h"
+@@ -92,6 +93,11 @@ void GameSessionReset(void)
+     diagnostic_frame = 0;
+ }
+
++static void AchievementStateLoaded(uint32 version) {
++    snes_beam_frame_driver_state_loaded(version);
++    Nhl98AchievementsStateLoaded();
++}
++
+ const RtlGameInfo kGameInfo = {
+     .title = "nhl98",
+     .initialize = NULL,
+@@ -102,7 +108,7 @@ const RtlGameInfo kGameInfo = {
+     .hardware_reset = &GameSessionReset,
+     .state_save_extra = &snes_beam_frame_driver_state_save,
+     .state_load_extra = &snes_beam_frame_driver_state_load,
+-    .on_state_loaded = &snes_beam_frame_driver_state_loaded,
++    .on_state_loaded = &AchievementStateLoaded,
+     .snapshot_guard_identity = &snes_beam_frame_driver_state_identity,
+     .snapshot_preflight = &snes_beam_frame_driver_state_preflight,
+ };
+diff --git a/src/main.c b/src/main.c
+index 636eefd..ff24f82 100644
+--- a/src/main.c
++++ b/src/main.c
+@@ -27,6 +27,7 @@
+
+ #include "host_main.h"
+ #include "game_rtl.h"
++#include "nhl98_achievements.h"
+ #include "snesrecomp_rom_identity.h"  /* generated from rom_identity.txt */
+
+ #ifndef __ANDROID__
+@@ -51,7 +52,7 @@ static const char kReleaseDefaultConfig[] =
+     "NewRenderer=0\n"
+     "WindowSize=1024x768\n"
+     "WindowScale=3\n"
+-    "Fullscreen=0\n"
++    "Fullscreen=1\n"
+     "Widescreen=0\n"
+     "IgnoreAspectRatio=0\n"
+     "DisplayAspect=4:3\n"
+@@ -69,10 +70,16 @@ static const char kReleaseDefaultConfig[] =
+     "EnableGamepad1=true\n"
+     "EnableGamepad2=true\n";
+
++static void AchievementFrame(const SnesDesktopHostFrameStats *frame) {
++    (void)frame; Nhl98AchievementsFrame();
++}
+ static const SnesDesktopHostGame kGameHost = {
+     .default_config_ini = kReleaseDefaultConfig,
++    .on_rom_loaded = Nhl98AchievementsInit,
++    .on_shutdown = Nhl98AchievementsShutdown,
++    .after_run_frame = AchievementFrame,
+     .display_name        = "NHL 98",
+-    .window_title        = "NHL 98 - Release 1.0",
++    .window_title        = "NHL 98 - Release 1.3.1",
+     .region              = SNESRECOMP_ROM_REGION,
+     .rom_file            = SNESRECOMP_ROM_FILE,
+     .expected_sha256_hex = SNESRECOMP_ROM_EXPECTED_SHA256,
+@@ -91,5 +98,6 @@ static const SnesDesktopHostGame kGameHost = {
+ #endif
+ int main(int argc, char **argv)
+ {
++    Nhl98AchievementsArguments(argc,argv);
+     return snesrecomp_desktop_main(&kGameHost, argc, argv);
+ }
+diff --git a/src/nhl98_achievement_state.c b/src/nhl98_achievement_state.c
+new file mode 100644
+index 0000000..8dc74f3
+--- /dev/null
++++ b/src/nhl98_achievement_state.c
+@@ -0,0 +1,106 @@
++#include "nhl98_achievement_state.h"
++#include <string.h>
++static unsigned word(const uint8_t *r,unsigned a){return r[a]|((unsigned)r[a+1]<<8);}
++void nhl98_achievement_reset(Nhl98AchievementState *s,int loaded){memset(s,0,sizeof(*s));s->blocked=loaded!=0;}
++static void reset_match(Nhl98AchievementState *s,int blocked){Nhl98PlayoffPending pending=s->playoff;nhl98_achievement_reset(s,blocked);s->playoff=pending;}
++/* Guest playoff completion routine finds the winning team in this 16-team
++   list and increments its series-won byte. Slot bank 30/31 maps to 0/0x2000. */
++static int rounds(const uint8_t *r,const uint8_t *sr,size_t n,unsigned team,unsigned *value,unsigned *slot,unsigned *fingerprint){
++ unsigned ids=0,hash=2166136261u,index=99,i,off;
++ *slot=word(r,0x2024);if(!sr||n<0x4000||*slot>1)return 0;off=*slot*0x2000;
++ for(i=0;i<16;i++){
++  unsigned id=sr[off+0x1bbd + i];if(id>=26||(ids&(1u<<id)))return 0;
++  ids|=1u<<id;hash=(hash^id)*16777619u;if(id==team)index=i;
++ }
++ if(index==99)return 0;*value=sr[off+0x1e8d + index];*fingerprint=hash;
++ return *value<=4;
++}
++static int clinch_game(const uint8_t *r,const uint8_t *sr,size_t n,unsigned side){
++ unsigned slot=word(r,0x2024),record=0x10000 + word(r,0x2bf0),index,wins;
++ if(!sr||n<0x4000||slot>1)return 0;
++ if(!sr[0x3ec7])return 1; /* single-game playoff series */
++ if(record+0x3a>0x20000)return 0;
++ if(word(r,record+2)!=word(r,0x17f2)||word(r,record+4)!=word(r,0x17f0))return 0;
++ index=word(r,record+0x38);if(index>=15)return 0;
++ wins=sr[slot*0x2000 + 0x1e7e + index];
++ return ((wins>>(side?4:0))&15)==3&&((wins>>(side?0:4))&15)<4;
++}
++static unsigned playoff_poll(Nhl98AchievementState *s,const uint8_t *r,const uint8_t *sr,size_t n){
++ unsigned value,slot,hash,result=0;Nhl98PlayoffPending *q=&s->playoff;
++ if(!q->active)return 0;
++ if(word(r,0x187f)!=3||!rounds(r,sr,n,q->team,&value,&slot,&hash)||slot!=q->slot||hash!=q->fingerprint){return 0;}
++ if(value==q->before+1){result=NHL98_ROUND_1<<q->before;q->active=0;}
++ else if(value!=q->before)q->active=0;
++ return result;
++}
++unsigned nhl98_achievement_step_full(Nhl98AchievementState *s,const uint8_t *r,size_t n,const uint8_t *sr,size_t sn){
++ unsigned score[2],teams[2],roster[5],human[2]={0,0},period,time,duration,side,i,result,mode,records;
++ if(!r||n!=0x20000){nhl98_achievement_reset(s,1);return 0;}
++ result=playoff_poll(s,r,sr,sn);mode=word(r,0x187f);
++ /* USA 03cad2d2: normal exhibition and actual playoff games, never season
++    simulations, demos, shootouts or skills modes. Keep pending clinches while
++    the guest moves from a finished game into the playoff results UI. */
++ if(!((mode==0&&word(r,0x1870)==11)||(mode==3&&word(r,0x1870)==3))){reset_match(s,0);return result;}
++ score[0]=word(r,0x12ce);score[1]=word(r,0x12d0);teams[0]=word(r,0x17f0);teams[1]=word(r,0x17f2);
++ period=word(r,0x1128);time=word(r,0x112a);duration=word(r,0x17da);records=word(r,0x20e8);
++ for(i=0;i<5;i++){
++  roster[i]=word(r,0x17dc + i*2);
++  if(roster[i]==1)human[0]++;else if(roster[i]==2)human[1]++;
++  else if(roster[i]>3){reset_match(s,s->blocked||s->have_previous);return result;}
++ }
++ if((human[0]!=0)==(human[1]!=0)||teams[0]>=26||teams[1]>=26||teams[0]==teams[1]||period>4||
++    score[0]>99||score[1]>99||!duration||duration>1200||time>1200){reset_match(s,s->blocked||s->have_previous);return result;}
++ side=human[0]?0:1;
++ if(s->have_previous&&(s->side!=side||s->mode!=mode||memcmp(s->teams,teams,sizeof(teams))||memcmp(s->roster,roster,sizeof(roster))))reset_match(s,1);
++ if(s->have_previous&&s->finished&&period==0&&!score[0]&&!score[1])reset_match(s,0);
++ if(s->have_previous){
++  int d0=(int)score[0]-(int)s->score[0],d1=(int)score[1]-(int)s->score[1];
++  int orderly=period==s->period||period==s->period+1||(s->period==2&&period==4);
++  if(!orderly||d0<0||d1<0||d0+d1>1){s->eligible=0;s->blocked=1;s->goal_pending=0;}
++  else{
++   if(s->period<4&&d0+d1==1){
++    s->goal_pending=0;
++    if((side==0?d0:d1)==1){
++     if(!s->goal_sent){result|=NHL98_FIRST_GOAL;s->goal_sent=1;}
++     s->goal_pending=1;s->goal_age=0;s->record_stable=0;s->record_before=s->record_count;
++     memcpy(s->goal_record_before,s->last_record,6);memcpy(s->goal_players,s->player_goals,sizeof(s->goal_players));
++    }
++   }
++   /* The authoritative six-byte goal record is written AFTER the scoreboard.
++      Wait at least two frame boundaries, so a partially written guest record
++      cannot look like an under-strength goal. Its strength byte is 2 + the
++      scoring side's player-count advantage; bit 7 identifies the away side. */
++   if(s->goal_pending&&++s->goal_age>=2&&records>=6&&records<=600&&records%6==0&&
++      (records==s->record_before+6||(records==600&&s->record_before==600&&memcmp(r+0x20ea + 594,s->goal_record_before,6)))){
++    const uint8_t *rec=r+0x20ea + records-6;unsigned strength=rec[2]&0x7f,scorer=rec[3];
++    if(!s->record_stable||memcmp(rec,s->candidate_record,6)){memcpy(s->candidate_record,rec,6);s->record_stable=1;}
++    else s->record_stable++;
++    int players_ok=(scorer<26||scorer==255)&&(rec[4]<26||rec[4]==255)&&(rec[5]<26||rec[5]==255)&&
++      (scorer==255||rec[4]!=scorer)&&(scorer==255||rec[5]!=scorer)&&(rec[4]==255||rec[4]!=rec[5]);
++    if(s->record_stable>=2&&players_ok&&(unsigned)(rec[2]>>7)==side&&strength<=4){
++     if(word(r,0x1887)==1){if(strength>2)result|=NHL98_POWER_PLAY;else if(strength<2)result|=NHL98_SHORT_HANDED;}
++     if(scorer<26&&s->goal_players[scorer]==2&&r[0x1436 + side*26+scorer]==3)result|=NHL98_HAT_TRICK;
++     s->goal_pending=0;
++    }
++   }
++   if(!s->finished&&s->eligible&&period==4&&s->period>=2&&(word(r,0x10ce)&0x40)&&score[side]>score[side^1]){
++    result|=NHL98_FIRST_WIN;if(!score[side^1])result|=NHL98_SHUTOUT;
++    if(s->fair_clean&&word(r,0x1887)==1&&!word(r,0x128a + side*2)&&!word(r,0x128e + side*2))result|=NHL98_FAIR_PLAY;
++    if(mode==3&&s->round_valid&&s->clinch_possible){s->playoff=(Nhl98PlayoffPending){1,teams[side],s->round_start,s->round_slot,s->round_fingerprint};result|=playoff_poll(s,r,sr,sn);}
++   }
++  }
++ }
++ if(!s->have_previous&&!s->blocked&&period==0&&!score[0]&&!score[1]&&time&&time<=duration&&duration-time<=2){
++  s->eligible=1;s->fair_clean=word(r,0x1887)==1&&!word(r,0x128a + side*2)&&!word(r,0x128e + side*2);
++  s->playoff.active=0;
++  if(mode==3)s->clinch_possible=clinch_game(r,sr,sn,side);
++  if(mode==3)s->round_valid=rounds(r,sr,sn,teams[side],&s->round_start,&s->round_slot,&s->round_fingerprint)&&s->round_start<4;
++ }
++ if(word(r,0x1887)!=1||word(r,0x128a + side*2)||word(r,0x128e + side*2))s->fair_clean=0;
++ if(period==4&&(word(r,0x10ce)&0x40))s->finished=1;
++ s->have_previous=1;s->side=side;s->period=period;s->mode=mode;s->record_count=records;
++ for(i=0;i<26;i++)s->player_goals[i]=r[0x1436 + side*26+i];
++ if(records>=6&&records<=600&&records%6==0)memcpy(s->last_record,r+0x20ea + records-6,6);
++ memcpy(s->score,score,sizeof(score));memcpy(s->teams,teams,sizeof(teams));memcpy(s->roster,roster,sizeof(roster));return result;
++}
++unsigned nhl98_achievement_step(Nhl98AchievementState *s,const uint8_t *ram,size_t size){return nhl98_achievement_step_full(s,ram,size,NULL,0);}
+diff --git a/src/nhl98_achievement_state.h b/src/nhl98_achievement_state.h
+new file mode 100644
+index 0000000..1d10f8a
+--- /dev/null
++++ b/src/nhl98_achievement_state.h
+@@ -0,0 +1,22 @@
++#ifndef NHL98_ACHIEVEMENT_STATE_H
++#define NHL98_ACHIEVEMENT_STATE_H
++#include <stdint.h>
++#include <stddef.h>
++enum { NHL98_FIRST_GOAL=1, NHL98_FIRST_WIN=2, NHL98_SHUTOUT=4,
++ NHL98_HAT_TRICK=8,NHL98_POWER_PLAY=16,NHL98_SHORT_HANDED=32,NHL98_FAIR_PLAY=64,
++ NHL98_ROUND_1=128,NHL98_ROUND_2=256,NHL98_ROUND_3=512,NHL98_CUP=1024 };
++typedef struct Nhl98PlayoffPending {
++ unsigned active,team,before,slot,fingerprint;
++} Nhl98PlayoffPending;
++typedef struct Nhl98AchievementState {
++ unsigned have_previous,eligible,goal_sent,finished,blocked;
++ unsigned side,period,score[2],teams[2],roster[5],mode;
++ unsigned fair_clean,round_start,round_valid,clinch_possible,round_slot,round_fingerprint;
++ unsigned goal_pending,goal_age,record_before,record_count,record_stable,player_goals[26],goal_players[26];
++ uint8_t last_record[6],goal_record_before[6],candidate_record[6];
++ Nhl98PlayoffPending playoff;
++} Nhl98AchievementState;
++void nhl98_achievement_reset(Nhl98AchievementState *s,int loaded_state);
++unsigned nhl98_achievement_step(Nhl98AchievementState *s,const uint8_t *ram,size_t size);
++unsigned nhl98_achievement_step_full(Nhl98AchievementState *s,const uint8_t *ram,size_t size,const uint8_t *sram,size_t sram_size);
++#endif
+diff --git a/src/nhl98_achievements.c b/src/nhl98_achievements.c
+new file mode 100644
+index 0000000..4573a16
+--- /dev/null
++++ b/src/nhl98_achievements.c
+@@ -0,0 +1,65 @@
++#include "nhl98_achievements.h"
++#include "nhl98_achievement_state.h"
++#include "rl_achievements.h"
++#include "common_rtl.h"
++#include "crc32.h"
++#include "mod_runtime.h"
++#include <string.h>
++#include <stdlib.h>
++#include <stdio.h>
++#ifndef SNES_GAME_VERSION
++#define SNES_GAME_VERSION "dev"
++#endif
++extern uint8_t g_ram[0x20000];
++static Nhl98AchievementState state;
++static int ready,scripted,mods_checked,diagnostics;
++static unsigned diagnostic_frame;
++void Nhl98AchievementsArguments(int argc,char **argv) {
++  int i;for(i=1;i<argc;i++)if(!strcmp(argv[i],"--script"))scripted=1;
++}
++static uint32_t read_ram(uint32_t address,uint8_t *buffer,uint32_t count,void *ud) {
++  (void)ud;
++  if(address>=0x20000 || count>0x20000 - address)return 0;
++  memcpy(buffer,g_ram+address,count);return count;
++}
++void Nhl98AchievementsInit(const uint8_t *rom,size_t size) {
++  /* Standalone explicit-ROM startup can warn and continue on a different ROM.
++     Never apply this game's achievement map to that unsupported image. */
++  if(size!=2097152 || crc32_compute(rom,size)!=0x03cad2d2)return;
++  mods_checked=0;diagnostics=getenv("NHL98_ACH_DIAGNOSTICS")!=NULL;diagnostic_frame=0;
++  nhl98_achievement_reset(&state,0);
++  rl_ach_set_info("nhl98-snes-pc-port",SNES_GAME_VERSION);
++  rl_ach_init("snes",read_ram,NULL);ready=1;
++  if(scripted)rl_ach_casual("input_script");
++}
++void Nhl98AchievementsStateLoaded(void) {
++  /* Run-ahead/rollback restores speculative frames, not a player save load. */
++  if(RtlIsRollbackLoad())return;
++  nhl98_achievement_reset(&state,1);
++  if(ready){rl_ach_save_loaded();rl_ach_casual("save_state");}
++}
++void Nhl98AchievementsFrame(void) {
++  unsigned events;char mods[32]={0};
++  if(!ready)return;
++  if(!mods_checked){
++    mods_checked=1;
++    snes_mod_runtime_effective_set_c(mods,sizeof(mods));
++    if(strcmp(mods,"(none)\n")!=0)rl_ach_casual("mods");
++  }
++  rl_ach_frame();
++  events=nhl98_achievement_step_full(&state,g_ram,0x20000,g_sram,(size_t)g_sram_size);
++  if(diagnostics&&((++diagnostic_frame%60)==0||events))
++    fprintf(stderr,"[nhl-ach] f=%u eligible=%u round_valid=%u round_start=%u slot=%u pending=%u team=%u sr_size=%d progress=%u phase=%u mode=%u events=%u\n",diagnostic_frame,state.eligible,state.round_valid,state.round_start,state.round_slot,state.playoff.active,state.playoff.team,g_sram_size,g_sram&&g_sram_size>=0x4000?g_sram[0x1e8e]:999,g_ram[0x1870],g_ram[0x187f],events);
++  if(events&NHL98_FIRST_GOAL)rl_ach_event("nhl98_first_goal");
++  if(events&NHL98_FIRST_WIN)rl_ach_event("nhl98_first_win");
++  if(events&NHL98_SHUTOUT)rl_ach_event("nhl98_shutout_win");
++  if(events&NHL98_HAT_TRICK)rl_ach_event("nhl98_hat_trick");
++  if(events&NHL98_POWER_PLAY)rl_ach_event("nhl98_power_play_goal");
++  if(events&NHL98_SHORT_HANDED)rl_ach_event("nhl98_short_handed_goal");
++  if(events&NHL98_FAIR_PLAY)rl_ach_event("nhl98_fair_play_win");
++  if(events&NHL98_ROUND_1)rl_ach_event("nhl98_playoff_round_1");
++  if(events&NHL98_ROUND_2)rl_ach_event("nhl98_playoff_round_2");
++  if(events&NHL98_ROUND_3)rl_ach_event("nhl98_playoff_round_3");
++  if(events&NHL98_CUP)rl_ach_event("nhl98_stanley_cup");
++}
++void Nhl98AchievementsShutdown(void){if(ready)rl_ach_shutdown();ready=0;}
+diff --git a/src/nhl98_achievements.h b/src/nhl98_achievements.h
+new file mode 100644
+index 0000000..a83de18
+--- /dev/null
++++ b/src/nhl98_achievements.h
+@@ -0,0 +1,10 @@
++#ifndef NHL98_ACHIEVEMENTS_H
++#define NHL98_ACHIEVEMENTS_H
++#include <stddef.h>
++#include <stdint.h>
++void Nhl98AchievementsInit(const uint8_t *rom,size_t size);
++void Nhl98AchievementsFrame(void);
++void Nhl98AchievementsStateLoaded(void);
++void Nhl98AchievementsShutdown(void);
++void Nhl98AchievementsArguments(int argc,char **argv);
++#endif
+diff --git a/src/nhl98_achievements_test.c b/src/nhl98_achievements_test.c
+new file mode 100644
+index 0000000..9246ad0
+--- /dev/null
++++ b/src/nhl98_achievements_test.c
+@@ -0,0 +1,85 @@
++#include "nhl98_achievement_state.h"
++#include <stdio.h>
++#include <string.h>
++#include <stdlib.h>
++static uint8_t ram[0x20000],sram[0x8000];static Nhl98AchievementState state;static unsigned checks;
++static void set(unsigned a,unsigned v){ram[a]=(uint8_t)v;ram[a+1]=(uint8_t)(v>>8);}
++static unsigned frame(void){return nhl98_achievement_step_full(&state,ram,sizeof(ram),sram,sizeof(sram));}
++static void expect(unsigned want,const char *label){unsigned got=frame();checks++;if(got!=want){fprintf(stderr,"FAIL %s: %u != %u\n",label,got,want);exit(1);}}
++static void setup(unsigned human){unsigned i;memset(ram,0,sizeof(ram));memset(sram,0,sizeof(sram));nhl98_achievement_reset(&state,0);
++ set(0x1870,11);set(0x17f0,6);set(0x17f2,10);set(0x17da,600);set(0x112a,600);
++ for(i=0;i<5;i++)set(0x17dc + 2*i,3);set(0x17dc,human);
++}
++static void periods(void){set(0x1128,1);expect(0,"second period is not a win");set(0x1128,2);expect(0,"third period is not a win");}
++static void final(unsigned result){set(0x1128,4);set(0x10ce,0x40);expect(result,"final result");expect(0,"final result not repeated");}
++int main(int argc,char **argv){
++ setup(1);expect(0,"fresh start");set(0x12d0,1);expect(0,"CPU goal excluded");set(0x12ce,1);expect(1,"home human goal");expect(0,"goal not repeated");
++ set(0x12ce,2);expect(0,"second goal not repeated");periods();final(2);
++ setup(2);expect(0,"away start");set(0x12ce,1);expect(0,"home CPU goal excluded");set(0x12d0,1);expect(1,"away human goal");periods();final(0);
++ setup(2);expect(0,"shutout start");set(0x12d0,1);expect(1,"away goal");periods();final(2|4);
++ setup(1);expect(0,"home shutout start");set(0x12ce,1);expect(1,"home goal");periods();set(0x1128,3);expect(0,"overtime not final");final(2|4);
++ setup(1);expect(0,"draw start");periods();final(0);
++ setup(1);expect(0,"loss start");set(0x12d0,1);expect(0,"loss CPU goal");periods();final(0);
++ setup(1);set(0x12ce,5);set(0x1128,4);set(0x10ce,0x40);expect(0,"loaded winning result is not an event");expect(0,"loaded result remains quiet");
++ setup(1);expect(0,"before load");nhl98_achievement_reset(&state,1);set(0x12ce,2);expect(0,"loaded score is baseline");periods();final(0);
++ setup(1);set(0x112a,400);expect(0,"mid-match attach baseline");set(0x12ce,1);expect(1,"new goal after attaching");periods();final(0);
++ setup(1);set(0x17de,2);expect(0,"human versus human excluded");set(0x12ce,1);expect(0,"PvP goal excluded");periods();final(0);
++ setup(3);expect(0,"CPU demo excluded");set(0x12ce,1);expect(0,"CPU demo goal excluded");periods();final(0);
++ setup(1);set(0x187f,1);expect(0,"shootout/skills excluded");set(0x12ce,1);expect(0,"unsupported mode goal excluded");periods();final(0);
++ setup(1);expect(0,"roster baseline");set(0x17dc,2);set(0x12d0,1);expect(0,"seat switch does not inherit score");periods();final(0);
++ setup(1);expect(0,"score corruption baseline");set(0x12ce,6);expect(0,"score jump is not a goal");periods();final(0);
++ setup(1);expect(0,"period jump baseline");set(0x1128,2);expect(0,"skipped period disarms win");set(0x12ce,1);expect(1,"later actual delta goal");final(0);
++ setup(1);expect(0,"late conceded baseline");set(0x12ce,1);expect(1,"early goal");periods();set(0x12d0,1);expect(0,"late equalizer");final(0);
++ setup(1);expect(0,"loaded at opening faceoff baseline");nhl98_achievement_reset(&state,1);expect(0,"loaded opening blocked");set(0x12ce,1);expect(1,"fresh goal after loaded baseline");periods();final(0);
++ setup(1);set(0x17f0,26);expect(0,"hidden cheat team excluded");set(0x12ce,1);expect(0,"hidden team goal excluded");
++ setup(1);expect(0,"rematch first start");set(0x12ce,1);expect(1,"rematch first goal");periods();final(6);
++ set(0x12ce,0);set(0x1128,0);set(0x112a,600);set(0x10ce,0);expect(0,"rematch rearmed");set(0x12ce,1);expect(1,"rematch new goal");periods();final(6);
++ setup(1);expect(0,"invalid frame baseline");if(nhl98_achievement_step(&state,ram,1)!=0)return 1;
++ setup(1);set(0x17da,0);set(0x17dc,0);expect(0,"match phase selected before initialization");set(0x17da,600);set(0x17dc,1);expect(0,"initialized opening can arm");set(0x12ce,1);expect(1,"initialized match goal");periods();final(6);
++ setup(1);expect(0,"delayed end flag baseline");set(0x12ce,1);expect(1,"delayed end flag goal");periods();set(0x1128,4);expect(0,"period four is not final until flag arrives");set(0x10ce,0x40);expect(6,"delayed final flag confirms win");expect(0,"delayed final once only");
++
++ /* Goal records arrive after the scoreboard; do not infer strength from
++    stale player counts, offside/icing statistics, or an unfinished record. */
++ for(unsigned side=0;side<2;side++)for(unsigned strength=1;strength<=3;strength++){
++  unsigned own=0x12ce + side*2;setup(side+1);set(0x1887,1);ram[0x1436 + side*26]=2;expect(0,"new strength baseline");
++  set(own,1);expect(1,"scoreboard goal before record");expect(0,"no record yet means no extra award");
++  set(0x20e8,6);ram[0x20ec]=(uint8_t)((side?128:0)|strength);ram[0x20ed]=0;ram[0x20ee]=255;ram[0x20ef]=255;ram[0x1436 + side*26]=3;
++  expect(0,"new record must settle");expect(8|(strength==3?16:strength==1?32:0),"official goal record strength and third player goal");expect(0,"same record never repeats");
++ }
++ setup(1);set(0x1887,1);expect(0,"CPU strength baseline");set(0x12d0,1);expect(0,"CPU goal");set(0x20e8,6);ram[0x20ec]=131;expect(0,"CPU power play excluded");
++ setup(1);expect(0,"penalties disabled baseline");set(0x12ce,1);expect(1,"normal goal remains valid");set(0x20e8,6);ram[0x20ec]=3;expect(0,"no PP award with penalties off");
++ setup(1);set(0x1887,1);set(0x12ce,3);ram[0x1436]=3;set(0x20e8,18);ram[0x20f8]=3;nhl98_achievement_reset(&state,1);expect(0,"loaded hat trick and power play do not unlock");expect(0,"loaded record still quiet");
++ setup(1);set(0x1887,1);expect(0,"wrong-side record baseline");set(0x12ce,1);expect(1,"own scoreboard increment");set(0x20e8,6);ram[0x20ec]=131;expect(0,"opponent goal metadata cannot qualify");
++ setup(1);set(0x1887,1);expect(0,"corrupt record baseline");set(0x12ce,1);expect(1,"own new goal");set(0x20e8,7);expect(0,"misaligned record rejected");
++ setup(2);set(0x1887,1);expect(0,"fair start");set(0x12d0,1);expect(1,"fair goal");periods();final(2|4|64);
++ setup(1);set(0x1887,1);expect(0,"penalty incurred baseline");set(0x12ce,1);expect(1,"penalized goal");set(0x128a,1);expect(0,"penalty disqualifies fair play");set(0x128a,0);expect(0,"clearing penalty does not restore fair play");periods();final(6);
++ setup(1);set(0x1887,1);expect(0,"rules change baseline");set(0x12ce,1);expect(1,"rules change goal");set(0x1887,0);expect(0,"penalties disabled mid match");set(0x1887,1);expect(0,"re-enabling cannot restore credit");periods();final(6);
++ for(unsigned round=0;round<4;round++)for(unsigned slot=0;slot<2;slot++){
++  unsigned off=slot*0x2000;setup(1);set(0x1870,3);set(0x187f,3);set(0x2024,slot);
++  for(unsigned i=0;i<16;i++)sram[off+0x1bbd + i]=(uint8_t)i;
++  sram[off+0x1e8d + 6]=(uint8_t)round;expect(0,"playoff opening baseline");set(0x12ce,1);expect(1,"playoff live goal");periods();final(6);
++  expect(0,"one game is not a series clinch");set(0x1870,0);expect(0,"waiting in playoff result menu");
++  set(0x187f,2);expect(0,"temporary guest mode transition preserves pending clinch");set(0x187f,3);sram[off+0x1e8d + 6]++;expect(128u<<round,"actual human series counter increment");expect(0,"clinch once only");
++ }
++ setup(1);set(0x1870,3);set(0x187f,3);for(unsigned i=0;i<16;i++)sram[0x1bbd + i]=(uint8_t)i;
++ expect(0,"jumped series baseline");set(0x12ce,1);expect(1,"jumped series goal");periods();final(6);sram[0x1e8d + 6]=2;expect(0,"multiple series jump rejected");
++ setup(1);set(0x1870,3);set(0x187f,3);for(unsigned i=0;i<16;i++)sram[0x1bbd + i]=(uint8_t)i;
++ expect(0,"loaded playoff baseline");nhl98_achievement_reset(&state,1);set(0x1128,4);set(0x12ce,5);set(0x10ce,0x40);sram[0x1e8d + 6]=4;expect(0,"loaded cup result rejected");
++ setup(1);set(0x1870,3);set(0x187f,3);expect(0,"invalid playoff roster baseline");set(0x12ce,1);expect(1,"goal remains valid without series table");periods();final(6);sram[0x1e8d]=1;expect(0,"invalid series table never unlocks a round");
++
++ for(unsigned side=0;side<2;side++)for(unsigned wins=0;wins<4;wins++){
++  setup(side+1);set(0x1870,3);set(0x187f,3);sram[0x3ec7]=1;
++  for(unsigned i=0;i<16;i++)sram[0x1bbd+i]=(uint8_t)i;
++  set(0x2bf0,0x7c74);set(0x17c76,10);set(0x17c78,6);set(0x17cac,0);
++  sram[0x1e7e]=(uint8_t)(wins<<(side?4:0));expect(0,"best-of-seven starting wins");
++  set(0x12ce + side*2,1);expect(1,"best-of-seven new goal");periods();final(6);
++  sram[0x1e8d+(side?10:6)]=1;expect(wins==3?128:0,"only fourth win can arm a series clinch");
++ }
++ /* Real WRAM captures from a running game: no awards from simply attaching,
++    or loading its old completed result. Supply private files, never ship them. */
++ for(int i=1;i<argc;i++){
++  FILE *f=fopen(argv[i],"rb");if(!f)return 2;size_t n=fread(ram,1,sizeof(ram),f);fclose(f);if(n!=sizeof(ram))return 2;
++  nhl98_achievement_reset(&state,1);expect(0,"captured WRAM attach does not unlock");expect(0,"unchanged capture does not unlock");
++ }
++ printf("PASS %u achievement checks\n",checks);return 0;
++}
+diff --git a/src/release_version.rc b/src/release_version.rc
+index 8253789..aed796f 100644
+--- a/src/release_version.rc
++++ b/src/release_version.rc
+@@ -1,7 +1,7 @@
+ #include <windows.h>
+ 1 VERSIONINFO
+-FILEVERSION 1,0,2,0
+-PRODUCTVERSION 1,0,2,0
++FILEVERSION 1,3,0,0
++PRODUCTVERSION 1,3,0,0
+ FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
+ FILEFLAGS 0
+ FILEOS VOS_NT_WINDOWS32
+@@ -12,10 +12,10 @@ BEGIN
+  BEGIN
+   BLOCK "040904B0"
+   BEGIN
+-   VALUE "FileDescription", "NHL 98 - Release 1.0\0"
+-   VALUE "FileVersion", "1.0.2\0"
++   VALUE "FileDescription", "NHL 98 - Release 1.3.1\0"
++   VALUE "FileVersion", "1.3.1\0"
+    VALUE "ProductName", "NHL 98 Windows Runtime\0"
+-   VALUE "ProductVersion", "1.0.2\0"
++   VALUE "ProductVersion", "1.3.1\0"
+    VALUE "OriginalFilename", "NHL98Recomp.exe\0"
+    VALUE "Comments", "Unofficial ROM-based hybrid build; original ROM required.\0"
+   END

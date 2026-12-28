@@ -1,21 +1,20 @@
-# Runtime integration and packaging
+# RecompLauncher integration and reproducible builds
 
-This public repository distributes runtime binaries and documentation. The full local SNESRecomp build trees and ROM-derived generated files are not uploaded. The patches here contain only the launcher integration changes against the corresponding source archives of release 1.1.0.
+This repository contains the RecompLauncher integration for NHL 98 and the source needed to reproduce the published Windows 1.3.2 and Android 1.3.0 implementations without distributing a game ROM.
 
-Windows maintainer build: apply `recomplauncher-runtime.patch` at the NHL98 source root (`git apply --check --ignore-space-change` first; use `git apply --ignore-space-change` for archives with CRLF line endings). Build the existing NHL98Recomp CMake target with the pinned framework/toolchain and your own local generated tree. Shared host path/cache/key-binding changes take effect only when RECOMPLAUNCHER_DATA is set. The launcher-managed updater/input/strict-check changes require RECOMPLAUNCHER=1. No gameplay or file-format changes are made.
+Start with [the pinned source build guide](source-patches/README.md). It identifies the public SNESRecomp commit, SHA-256 pins for ROM-free 1.1.0 base archives, cumulative per-platform patches, dependency versions, build commands, and packaging checks. The cumulative patches include the host/runtime overlays, Windows borderless and display-setting behavior, Android launcher integration, SaveDoor, and achievements. Apply one cumulative patch to one matching clean base; do not stack the legacy intermediate patches on it.
 
-Android: apply `recomplauncher-android.patch` at its source root and copy RecompSaveDoor.java unchanged to android/app/src/main/java/com/recomplauncher/savedoor/RecompSaveDoor.java. The manifest declares only the save folders and launcher query. Build with `-PbundleRom=false` and the existing private release signing key. Never commit signing material. Keep applicationId io.edremix.nhl98; versionCode is 7.
+## Build entry points
 
-Package the built Windows payload:
+- Windows: `scripts/build-source-windows.ps1` verifies the ROM-free archive hash, applies the cumulative patch, checks out the pinned RecompAchievements SDK, configures the project's CMake `NHL98Recomp` and `nhl98_achievements_test` targets through `build-local.ps1`, builds both, and runs the 364-check achievement smoke executable.
+- Android: `scripts/build-source-android.ps1` verifies and patches the Android base, fetches the same pinned SDK, and runs Gradle `assembleRelease` with `-PbundleRom=false`. Use `-BuildDebug` for a local debug build. Android release signing reads only the existing private `NHL98_KEYSTORE`, `NHL98_STORE_PASSWORD`, `NHL98_KEY_ALIAS`, and `NHL98_KEY_PASSWORD` environment variables; never commit those values or the keystore.
+- Patch validation: `scripts/check-source-patches.ps1` checks both archive hashes and applies each patch to a fresh extraction. It fails if the Windows archive has a `rom.cfg` containing local machine paths.
+- Windows RecompLauncher package: `scripts/package_recomplauncher.py` packages a built payload with an allowlist and excludes ROMs, saves, config, SDK checkouts, and signing files.
 
-```sh
-python scripts/package_recomplauncher.py --payload /path/to/built-payload --output /path/to/release --version 1.2.0
-```
+## ROM and release policy
 
-The payload folder contains NHL98Recomp.exe and optionally nhl98.ico. The script always includes the repository's root profile, README, documentation and licenses. Its explicit allowlist excludes ROMs, saves, config, signing keys, SDKs and installer programs. Release name: NHL98-1.2.0-Windows-x64.zip. Do not upload an installer as the launcher build. Upload the APK itself as NHL98-1.2.0-Android-arm64.apk, never in a ZIP. Keep Linux/macOS absent until actual builds exist and have been tested.
+The source ZIPs and Android APK are built with ROM bundling disabled. The generated C source already present in the historical base archive lets a maintainer compile from a clean checkout without a ROM. Players still need their own legally obtained ROM to generate or launch a playable game. Never upload that ROM, private signing files, local paths in `rom.cfg`, or one platform's APK/installer inside another platform's archive.
 
-Validate the profile with a Draft-07 JSON Schema validator and the current upstream docs/recomplauncher.schema.json. Run tests/recomplauncher_smoke.py with --exe, --rom (your own copy), and a new --work directory. Add the extracted ZIP as a local build in the launcher for final interactive verification.
+## Legacy patch files
 
-## Release 1.3.0 achievements
-
-Apply the cumulative 1.3.0 achievement patches after the base launcher integration below; see [achievement build instructions](achievements/README.md). Current Android version code is 9.
+`recomplauncher-runtime.patch`, `recomplauncher-android.patch`, and the old individual achievement/settings patches document earlier rollout steps. They are retained for historical review only. For a build matching the current releases, use only `source-patches/windows-1.1.0-to-1.3.2.patch` or `source-patches/android-1.1.0-to-1.3.0.patch` after verifying its matching base archive.
